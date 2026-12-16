@@ -1,0 +1,117 @@
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .database import Base
+
+
+class AdminUser(Base):
+    __tablename__ = "admin_users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+
+
+class H5User(Base):
+    """活动用户：后台导入/新增，H5 端凭 EID+邮箱 登录（后续微信授权版回填 openid）。"""
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    eid: Mapped[str] = mapped_column(String(32), default="")
+    email: Mapped[str] = mapped_column(String(100), default="")
+    nickname: Mapped[str] = mapped_column(String(50), default="")  # H5 登录页填写的昵称
+    # 后台名单导入专用字段（与 H5 自填收件信息完全隔离）
+    roster_name: Mapped[str] = mapped_column(String(50), default="")   # 名单导入：姓名
+    roster_region: Mapped[str] = mapped_column(String(100), default="")  # 名单导入：所属地区（地区统计口径）
+    name: Mapped[str] = mapped_column(String(50))  # H5 自填：收件人
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    province: Mapped[str] = mapped_column(String(50), default="")  # 个人信息：省
+    city: Mapped[str] = mapped_column(String(50), default="")      # 个人信息：市
+    district: Mapped[str] = mapped_column(String(50), default="")  # 个人信息：区县
+    address: Mapped[str] = mapped_column(String(200), default="")  # 个人信息：详细地址
+    dept: Mapped[str] = mapped_column(String(100), default="")
+    openid: Mapped[str] = mapped_column(String(64), default="")  # 微信授权后回填
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_login_at: Mapped["datetime | None"] = mapped_column(DateTime, nullable=True)  # 最近一次登录 H5 的时间
+    created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+
+
+class LoginLog(Base):
+    """H5 登录日志：登录页登录必记；自动登录（本地 token）按规则去重——
+    当天没记过记一条，当天记过但距最近一条超过 1 小时再记，1 小时内不重复记。
+    is_first 在插入时判定：本次登录前 user.last_login_at 为空 = 该用户第一次登录 H5。
+    """
+    __tablename__ = "login_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    is_first: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
+
+
+class GameScore(Base):
+    __tablename__ = "game_scores"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    score: Mapped[int] = mapped_column(Integer)
+    # 每局唯一 ID：同一局重复提交只更新本条，不新增（B06 重试）
+    round_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    # 是否计入排行榜：按结算时间是否在游戏时间窗内判定（截止后当局可玩但不计榜）
+    counted: Mapped[bool] = mapped_column(Boolean, default=True)
+    # 该用户首次达到其个人最佳分的时间（用于同分排序：先达到者在前）
+    first_reached_at: Mapped["datetime | None"] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+
+
+class ActivityConfig(Base):
+    """活动时间配置（后台可编辑）：活动 / 游戏 / 红包领取三组起止。
+    时间字符串格式 YYYY-MM-DD HH:MM:SS，空串表示不限制。"""
+    __tablename__ = "activity_config"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    activity_start: Mapped[str] = mapped_column(String(19), default="")
+    activity_end: Mapped[str] = mapped_column(String(19), default="")
+    game_start: Mapped[str] = mapped_column(String(19), default="")
+    game_end: Mapped[str] = mapped_column(String(19), default="")
+    redpack_start: Mapped[str] = mapped_column(String(19), default="")
+    redpack_end: Mapped[str] = mapped_column(String(19), default="")
+    updated_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+
+
+class RedPacket(Base):
+    """红包发放记录（每人限领一次，唯一约束兜底）。
+
+    status（本系统状态）:
+      pending   发放处理中
+      succeeded 已发放，等待用户领取（微信受理成功）
+      received  用户已领取入零钱（终态）
+      refunded  24小时未领取已退回商户（终态）
+      failed    发放失败
+    wx_status: 微信查询接口原始状态（SENDING/SENT/RECEIVED/FAILED/RFUNDED）
+    """
+    __tablename__ = "red_packets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    amount_fen: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    wx_status: Mapped[str] = mapped_column(String(32), default="")
+    mch_billno: Mapped[str] = mapped_column(String(64), default="")
+    # 商家转账：创建转账单返回的 package_info，用于重新拉起微信收款确认页
+    package_info: Mapped[str] = mapped_column(Text, default="")
+    err_msg: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("user_id", name="uq_redpack_user_once"),)
+
+
+class WxApiLog(Base):
+    """微信接口调用日志：完整记录每次请求/响应，便于排查。"""
+    __tablename__ = "wx_api_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    api: Mapped[str] = mapped_column(String(40), default="")           # create_transfer / query_transfer / send_redpack / query_redpack
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mch_billno: Mapped[str] = mapped_column(String(64), default="")
+    request: Mapped[str] = mapped_column(Text, default="")             # 请求参数 JSON
+    response: Mapped[str] = mapped_column(Text, default="")            # 响应原文/解析后 JSON
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    err_msg: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())

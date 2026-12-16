@@ -1,0 +1,77 @@
+# 服务器编排：只拉 GHCR 镜像，不在服务器上编译。
+# 服务器上只需要本文件 + prod.env + cert/ 目录 + 域名验证 txt。
+#
+# 启动： docker compose --env-file prod.env -f docker-compose.prod.yml pull && docker compose --env-file prod.env -f docker-compose.prod.yml up -d
+# 回滚： prod.env 里 IMAGE_TAG 改成上一版 sha-xxxxxxx，再 up -d
+# 日志： docker compose --env-file prod.env -f docker-compose.prod.yml logs -f backend
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: hpe2027_db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+      TZ: ${TZ:-Asia/Shanghai}
+    command: postgres -c timezone=Asia/Shanghai -c log_timezone=Asia/Shanghai
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ${IMAGE_PREFIX}-backend:${IMAGE_TAG:-latest}
+    container_name: hpe2027_backend
+    restart: always
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-168}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+      # ---- 红包配置（商家转账 APIv3）----
+      REDPACK_MODE: ${REDPACK_MODE}
+      REDPACK_AMOUNT_FEN: ${REDPACK_AMOUNT_FEN}
+      REDPACK_SEND_NAME: ${REDPACK_SEND_NAME}
+      REDPACK_WISHING: ${REDPACK_WISHING}
+      REDPACK_ACT_NAME: ${REDPACK_ACT_NAME}
+      REDPACK_REMARK: ${REDPACK_REMARK}
+      REDPACK_MCH_ID: ${REDPACK_MCH_ID}
+      REDPACK_MCH_KEY: ${REDPACK_MCH_KEY:-}
+      REDPACK_WXAPPID: ${REDPACK_WXAPPID}
+      REDPACK_CERT_P12: /app/cert/apiclient_cert.p12
+      REDPACK_CLIENT_IP: ${REDPACK_CLIENT_IP:-}
+      REDPACK_PROVIDER: ${REDPACK_PROVIDER}
+      TRANSFER_SCENE_ID: ${TRANSFER_SCENE_ID}
+      TRANSFER_CERT_PEM: /app/cert/apiclient_cert.pem
+      TRANSFER_KEY_PEM: /app/cert/apiclient_key.pem
+      TRANSFER_REMARK: ${TRANSFER_REMARK}
+      TRANSFER_ACT_NAME: ${TRANSFER_ACT_NAME}
+      TRANSFER_REWARD_DESC: ${TRANSFER_REWARD_DESC}
+      # ---- 微信授权登录 ----
+      WX_APPID: ${WX_APPID}
+      WX_APP_SECRET: ${WX_APP_SECRET}
+      WX_OAUTH_REDIRECT: ${WX_OAUTH_REDIRECT}
+    volumes:
+      - ./cert:/app/cert:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: ${IMAGE_PREFIX}-frontend:${IMAGE_TAG:-latest}
+    container_name: hpe2027_frontend
+    restart: always
+    ports:
+      - "${FRONTEND_PORT:-7012}:80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:

@@ -1,0 +1,22 @@
+# 本地环境配置（含密钥，绝不进仓库）
+.env
+deploy/prod.env
+
+# 微信商户证书/私钥（绝不进仓库，服务器手动上传）
+cert/
+cert_1551393281/
+cert_backup_20261215/
+
+# 内网穿透工具
+natapp/
+
+# 数据库导出（含员工数据，服务器手动上传）
+migrate/*.sql
+
+# 运行产物
+__pycache__/
+*.pyc
+node_modules/
+dist/
+*.log
+.DS_Store

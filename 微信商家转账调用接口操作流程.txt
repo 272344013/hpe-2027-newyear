@@ -1,0 +1,6 @@
+1.商户平台---需要下载 API 证书 pem(apiclient_cert.pem + apiclient_key.pem) --注意 如果客户不就知道证书在哪里就要在申请 但是在申请 有限制 需要先解绑 再生成 然后下载
+2.商户平台 → 产品中心 → 商家转账 → 关联账号（公众号的开发者ID(AppID)）
+3.产品中心 → 商家转账 → 安全能力 → 接口IP 添加：2个ip 119.98.235.127、123.6.146.55
+4.客户公众号 → 基本配置 → AppID
+5.客户公众号 → 基本配置 → AppSecret
+6.客户公众号 → 功能设置 → 网页授权域名 添加：newyear.newedm.cn 添加完之后 会给一个txt 记得放到 域名下 让可以直接访问 例如：http://newyear.newedm.cn/MP_verify_xxx.txt

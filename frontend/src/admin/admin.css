@@ -1,0 +1,309 @@
+/* ============================================================
+   管理后台样式（仅 src/admin 使用）
+   布局与配色照 health2026：左侧树形菜单 + 右侧内容区 + 顶栏。
+   与 H5 设计稿的 css / 插件完全隔离，互不引用、互不污染。
+   ============================================================ */
+:root {
+  --adm-primary: #00a982;
+  --adm-primary-dark: #00876a;
+  --adm-primary-soft: #e6f7f2;
+  --adm-ink: #121a26;
+  --adm-ink-2: #48566b;
+  --adm-ink-3: #8996a8;
+  --adm-line: #e4e9f0;
+  --adm-bg: #f4f6fa;
+  --adm-panel: #ffffff;
+  --adm-danger: #d93a3a;
+  --adm-warn: #d98200;
+  --adm-nav: #101a2b;
+  --adm-nav-2: #182538;
+  --adm-radius: 10px;
+  --adm-shadow: 0 1px 2px rgba(16, 26, 43, 0.06), 0 8px 24px rgba(16, 26, 43, 0.06);
+}
+
+.adm-root * { box-sizing: border-box; }
+
+.adm-root {
+  min-height: 100vh;
+  display: flex;
+  background: var(--adm-bg);
+  color: var(--adm-ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ---------------- 侧边栏 ---------------- */
+.adm-side {
+  width: 216px;
+  flex: 0 0 216px;
+  background: var(--adm-nav);
+  color: #cfd8e6;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.adm-brand { padding: 20px 18px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.adm-brand__name { color: #fff; font-size: 15px; font-weight: 700; letter-spacing: .2px; }
+.adm-brand__sub { color: #7f8da3; font-size: 12px; margin-top: 2px; }
+
+.adm-nav { padding: 12px 10px; overflow-y: auto; flex: 1; }
+.adm-nav__group { color: #66748c; font-size: 11px; letter-spacing: 1px; padding: 12px 10px 6px; }
+
+.adm-nav a {
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 11px; border-radius: 8px;
+  color: #c3cddd; text-decoration: none; font-size: 13.5px;
+  margin-bottom: 2px; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.adm-nav a:hover { background: var(--adm-nav-2); color: #fff; }
+.adm-nav a.active { background: var(--adm-primary); color: #fff; font-weight: 600; }
+.adm-nav__dot { width: 18px; text-align: center; opacity: .9; font-size: 13px; }
+
+.adm-side__foot {
+  padding: 12px 16px 16px;
+  border-top: 1px solid rgba(255,255,255,.08);
+  color: #7f8da3; font-size: 12px;
+}
+
+/* ---------------- 主区域 ---------------- */
+.adm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.adm-top {
+  height: 58px; background: #fff; border-bottom: 1px solid var(--adm-line);
+  display: flex; align-items: center; gap: 14px; padding: 0 20px;
+  position: sticky; top: 0; z-index: 20;
+}
+.adm-top__title { font-size: 15px; font-weight: 600; }
+.adm-top__spacer { flex: 1; }
+
+.adm-user { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--adm-ink-2); }
+.adm-avatar {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--adm-primary-soft); color: var(--adm-primary-dark);
+  display: grid; place-items: center; font-weight: 700; font-size: 12px;
+}
+
+.adm-body { padding: 20px; max-width: 1560px; width: 100%; }
+
+.adm-page-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.adm-page-head h2 { margin: 0; font-size: 19px; letter-spacing: .2px; }
+.adm-page-head p { margin: 4px 0 0; color: var(--adm-ink-3); font-size: 12.5px; }
+.adm-page-head__actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------------- 卡片 ---------------- */
+.adm-card {
+  background: var(--adm-panel); border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius); box-shadow: var(--adm-shadow);
+  padding: 18px; margin-bottom: 16px;
+}
+
+/* ---------------- 按钮 ---------------- */
+.adm-btn {
+  border: 1px solid transparent; border-radius: 8px; padding: 7px 14px;
+  font-size: 13px; cursor: pointer; background: var(--adm-primary); color: #fff;
+  font-family: inherit; white-space: nowrap;
+  transition: filter .15s, background .15s, border-color .15s;
+}
+.adm-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.adm-btn:disabled { opacity: .5; cursor: not-allowed; }
+.adm-btn--ghost { background: #fff; border-color: var(--adm-line); color: var(--adm-ink-2); }
+.adm-btn--ghost:hover:not(:disabled) { border-color: var(--adm-primary); color: var(--adm-primary-dark); }
+.adm-btn--danger {
+  background: #fff; border-color: #f2c9c9; color: var(--adm-danger);
+}
+.adm-btn--danger:hover:not(:disabled) { background: #fdf2f2; }
+.adm-btn--sm { padding: 4px 10px; font-size: 12.5px; }
+
+.adm-link {
+  border: none; background: none; color: var(--adm-primary-dark);
+  cursor: pointer; font-size: 13px; padding: 0 6px; font-family: inherit;
+}
+.adm-link--danger { color: var(--adm-danger); }
+
+/* ---------------- 表单 ---------------- */
+.adm-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 13px; }
+.adm-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.adm-field__label { font-size: 12.5px; color: var(--adm-ink-2); font-weight: 600; }
+.adm-req { color: var(--adm-danger); font-style: normal; margin-left: 3px; }
+
+.adm-input {
+  border: 1px solid var(--adm-line); border-radius: 8px; padding: 8px 10px;
+  font-size: 13.5px; font-family: inherit; color: var(--adm-ink);
+  background: #fff; outline: none; width: 100%;
+}
+.adm-input:focus { border-color: var(--adm-primary); box-shadow: 0 0 0 3px rgba(0, 169, 130, .12); }
+
+.adm-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ---------------- 筛选条 ---------------- */
+.adm-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.adm-filters .adm-input { width: auto; min-width: 132px; }
+
+.adm-tabs { display: inline-flex; background: #eef1f7; padding: 3px; border-radius: 9px; gap: 2px; }
+.adm-tabs button {
+  border: none; background: none; padding: 6px 14px; border-radius: 7px;
+  font-size: 13px; color: var(--adm-ink-2); cursor: pointer; font-family: inherit;
+}
+.adm-tabs button.on { background: #fff; color: var(--adm-ink); font-weight: 600; box-shadow: 0 1px 3px rgba(16,26,43,.12); }
+
+/* ---------------- 表格 ---------------- */
+.adm-table-wrap {
+  overflow-x: auto; border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius); background: #fff;
+}
+.adm-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
+.adm-table th {
+  background: #f7f9fc; color: var(--adm-ink-2); font-weight: 600; font-size: 12.5px;
+  padding: 10px 12px; border-bottom: 1px solid var(--adm-line); white-space: nowrap;
+  text-align: left; /* 覆盖 th 浏览器默认居中，与内容对齐（health2026 同款） */
+}
+.adm-table td { padding: 11px 12px; border-bottom: 1px solid #f1f4f9; vertical-align: middle; color: var(--adm-ink); }
+.adm-table tbody tr:last-child td { border-bottom: none; }
+.adm-table tbody tr:hover td { background: #fbfdfe; }
+.adm-table__placeholder { text-align: center; color: var(--adm-ink-3); padding: 34px 0 !important; font-size: 13px; }
+
+.adm-badge {
+  display: inline-block; padding: 1px 8px; border-radius: 999px;
+  font-size: 11.5px; line-height: 18px; white-space: nowrap;
+}
+.adm-badge--ok { background: #e6f7f2; color: #00795f; }
+.adm-badge--err { background: #fdecec; color: #b52a2a; }
+.adm-badge--warn { background: #fff4e0; color: #a36200; }
+.adm-badge--muted { background: #f0f3f8; color: #64718a; }
+
+.adm-score-cell { font-weight: 700; color: #d4380d; }
+.adm-mono { font-family: Consolas, monospace; font-size: 12px; }
+
+/* ---------------- 分页 ---------------- */
+.adm-pager {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  margin-top: 12px; color: var(--adm-ink-3); font-size: 12.5px;
+}
+.adm-pager__btns { display: flex; gap: 8px; align-items: center; }
+
+/* ---------------- 提示 ---------------- */
+.adm-alert {
+  background: #fff8ec; border: 1px solid #f3dfb8; color: #8a5200;
+  border-radius: 8px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 12px;
+}
+.adm-alert--err { background: #fdf2f2; border-color: #f3cccc; color: #a12626; }
+.adm-alert--ok { background: #effaf4; border-color: #c4ecd7; color: #0b7a4d; }
+
+/* ---------------- 登录页 ---------------- */
+.adm-login {
+  min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(circle at 20% 20%, #17405c 0%, #0d1a2b 55%, #0a1421 100%);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+.adm-login__card {
+  width: 100%; max-width: 400px; background: #fff; border-radius: 14px;
+  padding: 30px 28px 26px; box-shadow: 0 24px 60px rgba(4,10,20,.45);
+}
+.adm-login__logo {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 12px;
+  color: var(--adm-primary-dark); background: var(--adm-primary-soft);
+  border-radius: 999px; padding: 3px 10px; font-weight: 600;
+}
+.adm-login__title { font-size: 20px; font-weight: 700; margin: 14px 0 4px; }
+.adm-login__desc { color: var(--adm-ink-3); font-size: 12.5px; margin-bottom: 20px; }
+.adm-login__card .adm-field { margin-bottom: 14px; }
+.adm-login__btn { width: 100%; padding: 10px; font-size: 14px; margin-top: 6px; }
+.adm-login__foot { margin-top: 16px; font-size: 12px; color: var(--adm-ink-3); text-align: center; }
+
+/* ---------------- 响应式 ---------------- */
+@media (max-width: 900px) {
+  .adm-root { flex-direction: column; }
+  .adm-side {
+    width: 100%; flex: none; height: auto; position: static;
+    flex-direction: row; align-items: center; overflow-x: auto;
+  }
+  .adm-brand { border-bottom: none; padding: 12px 14px; white-space: nowrap; }
+  .adm-nav { display: flex; padding: 6px; gap: 2px; }
+  .adm-nav__group, .adm-side__foot { display: none; }
+  .adm-nav a { white-space: nowrap; padding: 7px 11px; }
+  .adm-nav__dot { display: none; }
+  .adm-body { padding: 14px; }
+  .adm-top { height: auto; padding: 10px 14px; flex-wrap: wrap; }
+}
+
+/* ---------------- Modal ---------------- */
+.adm-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 26, 43, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 60px 16px 40px;
+  z-index: 100;
+  overflow-y: auto;
+}
+.adm-modal {
+  background: #fff;
+  border-radius: 12px;
+  max-width: calc(100vw - 32px);
+  box-shadow: 0 18px 50px rgba(9, 18, 33, 0.28);
+  display: flex;
+  flex-direction: column;
+}
+.adm-modal__head {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--adm-line);
+}
+.adm-modal__head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.adm-modal__head .adm-icon-btn {
+  margin-left: auto;
+}
+.adm-modal__body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  max-height: calc(100vh - 220px);
+}
+.adm-modal__foot {
+  padding: 12px 18px;
+  border-top: 1px solid var(--adm-line);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.adm-icon-btn {
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--adm-muted, #7a8699);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.adm-icon-btn:hover {
+  background: rgba(16, 26, 43, 0.06);
+  color: var(--adm-ink, #101a2b);
+}
+
+/* 跳页输入框（health2026 同款） */
+.adm-pager__jump { width: 72px; text-align: center; }
+.adm-pager__jump::-webkit-outer-spin-button,
+.adm-pager__jump::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.adm-pager__jump[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+
+/* 活动数据卡片 / 一键日报（沿用 admin 变量） */
+.adm-stats-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0 22px; }
+.adm-stat-card { background: #fff; border: 1px solid var(--adm-line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.adm-stat-card__label { font-size: 13px; color: var(--adm-muted, #7a8699); }
+.adm-stat-card__value { font-size: 28px; line-height: 1.1; color: var(--adm-primary, #00a982); font-variant-numeric: tabular-nums; }
+.adm-stat-card__tip { font-size: 12px; color: var(--adm-muted, #7a8699); }
+.adm-subtitle { font-size: 15px; margin: 0 0 10px; color: var(--adm-ink, #101a2b); }
+.adm-hint { font-size: 12px; color: var(--adm-muted, #7a8699); margin: 0 0 6px; }
+.adm-textarea { width: 100%; border: 1px solid var(--adm-line); border-radius: 8px; padding: 12px; font: inherit; color: var(--adm-ink, #101a2b); background: #fff; resize: vertical; }
+.adm-daily-text { min-height: 320px; line-height: 1.7; margin-top: 12px; }

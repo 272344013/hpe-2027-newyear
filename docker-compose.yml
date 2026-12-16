@@ -1,0 +1,74 @@
+# 开发/本机编排（结构照 health2026/hpe-fy26-challenge）
+# 端口避开已有项目：ai-pdp-data(5273/8100/5433)、SAP报名(5280/8110/5440)、health(5290/8120/5441)
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: hpe2027_db
+    environment:
+      POSTGRES_USER: ${DB_USER:-hpe}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hpe2027_pwd}
+      POSTGRES_DB: ${DB_NAME:-hpe2027}
+      TZ: ${TZ:-Asia/Shanghai}
+    command: postgres -c timezone=Asia/Shanghai -c log_timezone=Asia/Shanghai
+    ports:
+      - "5450:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: hpe2027_backend
+    ports:
+      - "8700:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${DB_USER:-hpe}:${DB_PASSWORD:-hpe2027_pwd}@db:5432/${DB_NAME:-hpe2027}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-168}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      TZ: ${TZ:-Asia/Shanghai}
+      # ---- 红包配置 ----
+      REDPACK_MODE: ${REDPACK_MODE:-mock}          # mock=体验模式，不调微信真实接口
+      REDPACK_AMOUNT_FEN: ${REDPACK_AMOUNT_FEN:-166}
+      REDPACK_SEND_NAME: ${REDPACK_SEND_NAME:-HPE}
+      REDPACK_WISHING: ${REDPACK_WISHING:-祝您E马当先，骥遇新篇！}
+      REDPACK_ACT_NAME: ${REDPACK_ACT_NAME:-2027 HPE新年活动}
+      REDPACK_REMARK: ${REDPACK_REMARK:-合成大西瓜游戏奖励}
+      REDPACK_MCH_ID: ${REDPACK_MCH_ID:-}
+      REDPACK_MCH_KEY: ${REDPACK_MCH_KEY:-}
+      REDPACK_WXAPPID: ${REDPACK_WXAPPID:-}
+      REDPACK_CERT_P12: /app/cert/apiclient_cert.p12
+      REDPACK_CLIENT_IP: ${REDPACK_CLIENT_IP:-}
+      # ---- 支付方式（cash=现金红包备用 / transfer=商家转账）----
+      REDPACK_PROVIDER: ${REDPACK_PROVIDER:-cash}
+      TRANSFER_SCENE_ID: ${TRANSFER_SCENE_ID:-1000}
+      TRANSFER_CERT_PEM: /app/cert/apiclient_cert.pem
+      TRANSFER_KEY_PEM: /app/cert/apiclient_key.pem
+      TRANSFER_REMARK: ${TRANSFER_REMARK:-合成大西瓜游戏奖励}
+      TRANSFER_ACT_NAME: ${TRANSFER_ACT_NAME:-2027 HPE新年活动}
+      TRANSFER_REWARD_DESC: ${TRANSFER_REWARD_DESC:-参与新年活动游戏奖励}
+      # ---- 微信授权登录（认证服务号）----
+      WX_APPID: ${WX_APPID:-}
+      WX_APP_SECRET: ${WX_APP_SECRET:-}
+      WX_OAUTH_REDIRECT: ${WX_OAUTH_REDIRECT:-}
+    volumes:
+      - ./cert:/app/cert:ro    # real 模式放商户证书，mock 模式留空目录即可
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    container_name: hpe2027_frontend
+    ports:
+      - "${FRONTEND_PORT:-5300}:80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
