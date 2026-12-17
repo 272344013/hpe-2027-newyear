@@ -552,6 +552,8 @@ body.b2-body{
 .b2-p08-claim > .b2-label{font-size:0.43rem;}
 .b2-p08-claimed{left:3.29rem;top:9.82rem;width:2.82rem;height:1rem;z-index:6;}
 .b2-p08-claimed > .b2-label{font-size:0.42rem;}
+.b2-p08-confirm{left:3.29rem;top:9.82rem;width:2.82rem;height:1rem;z-index:7;}
+.b2-p08-confirm > .b2-label{font-size:0.42rem;}
 .b2-p08-panel{position:absolute;left:0.38rem;bottom:2.12rem;width:8.51rem;height:3.78rem;z-index:3;}
 .b2-p08-pay{bottom:4.9rem;font-size:0.42rem;font-weight:700;color:var(--b2-body);}
 .b2-p08-paynote{bottom:3.72rem;font-size:0.28rem;line-height:0.45rem;color:var(--b2-body);white-space:normal;left:2.44rem;width:4.52rem;text-align:center;margin-top:-0.088rem;}

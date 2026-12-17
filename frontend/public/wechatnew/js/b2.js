@@ -480,10 +480,13 @@
      claimed/unclaimed 一律按「是否已领取」判断（未分配、已分配未领取都算未领取） */
   function paintWhen() {
     var received = B2.received();
+    /* 商家转账：转账单已受理但未到账（待用户微信内确认收款） */
+    var needConfirm = !!(redpackSt && redpackSt.provider === 'transfer' && redpackSt.package_info);
     $$('[data-when]').forEach(function (el) {
       var key = el.getAttribute('data-when');
       var show;
-      if (key === 'claimed') show = received;
+      if (key === 'claimed') show = received && !needConfirm;
+      else if (key === 'need-confirm') show = needConfirm;
       else if (key === 'unclaimed') show = !received;
       else if (key === 'agreed') show = draft.agreed;
       else if (key === 'unagreed') show = !draft.agreed;
@@ -984,16 +987,30 @@
   var receiving = false;
   var redpackSt = null;
 
-  /* 拉起微信商家转账确认收款页（transfer provider 专用） */
+  /* 拉起微信商家转账确认收款页（transfer provider 专用）
+     微信内 WeixinJSBridge 注入有延迟，未就绪时监听 WeixinJSBridgeReady 再拉起 */
   function openTransfer(pkg, mchId, appid, after) {
-    var invoke = (window.WeixinJSBridge && window.WeixinJSBridge.invoke) || null;
-    if (!invoke) { if (after) after(false); return false; }
-    try {
-      invoke('requestMerchantTransfer', { mchId: mchId || '', appId: appid || '', package: pkg }, function (res) {
-        var cancelled = res && res.err_msg === 'requestMerchantTransfer:cancel';
-        if (after) after(cancelled);
-      });
-    } catch (e) { if (after) after(false); }
+    var fired = false;
+    function doInvoke() {
+      var invoke = (window.WeixinJSBridge && window.WeixinJSBridge.invoke) || null;
+      if (!invoke || fired) { if (!fired && after) { fired = true; after(false); } return false; }
+      fired = true;
+      try {
+        invoke('requestMerchantTransfer', { mchId: mchId || '', appId: appid || '', package: pkg }, function (res) {
+          var cancelled = res && res.err_msg === 'requestMerchantTransfer:cancel';
+          if (after) after(cancelled);
+        });
+      } catch (e) { if (after) after(false); }
+      return true;
+    }
+    if (window.WeixinJSBridge && window.WeixinJSBridge.invoke) return doInvoke();
+    /* 组件未就绪：等微信注入完成后拉起，2.5s 兜底判定不在微信内 */
+    if (document.addEventListener) {
+      document.addEventListener('WeixinJSBridgeReady', doInvoke, false);
+    }
+    window.setTimeout(function () {
+      if (!fired) { fired = true; if (after) after(false); }
+    }, 2500);
     return true;
   }
 
@@ -1138,6 +1155,15 @@
     'claimed-home': function () { go('08'); },
     claim: claimPacket,
     receive: receivePacket,
+    /* 待确认收款：用已存的 package_info 重新拉起微信收款页，不重建转账单 */
+    'confirm-receive': function () {
+      var st = redpackSt || {};
+      if (!st.package_info) { B2.toast('收款信息已失效，请重新进入红包页'); return; }
+      var ok = openTransfer(st.package_info, st.mch_id, st.appid, function () {
+        loadRedpackStatus();
+      });
+      if (!ok) B2.toast('请在微信内打开本页面领取红包');
+    },
     'claimed-tip': function () {
       B2.toast(redpackSt && redpackSt.mode === 'mock'
         ? '体验模式：已领取，未真实打款'
