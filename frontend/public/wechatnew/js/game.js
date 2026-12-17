@@ -203,8 +203,8 @@
 
   function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
   function ended() { return state.activityEnded; }
-  function objectSrc(level) { return '../images/object-l' + Math.min(8, Math.max(1, level)) + '.png'; }
-  function tokenSrc(level) { return '../images/token-l' + Math.min(8, Math.max(1, level)) + '.png'; }
+  function objectSrc(level) { return '../images/object-l' + Math.min(8, Math.max(1, level)) + '.webp'; }
+  function tokenSrc(level) { return '../images/token-l' + Math.min(8, Math.max(1, level)) + '.webp'; }
   function levelName(level) { return LEVELS[Math.min(8, Math.max(1, level)) - 1].name; }
 
   /* ------------------------------------------------------------------ *
@@ -1151,9 +1151,9 @@
     $('#' + prefix + 'Score').textContent = fmt(r.score);
     $('#' + prefix + 'Best').textContent = fmt(r.best);
     $('#' + prefix + 'Max').textContent = '最高合成 ' + r.maxLevel + ' 级 · ' + levelName(r.maxLevel);
-    /* 成绩页/分享页羊图写死为 object-l9.png，不随成绩等级变化（与第一版一致） */
+    /* 成绩页/分享页羊图写死为 object-l9.webp，不随成绩等级变化（与第一版一致） */
     var hero = $('#' + prefix + 'Hero');
-    if (hero) hero.src = '../images/object-l9.png';
+    if (hero) hero.src = '../images/object-l9.webp';
     var rankEl = $('#' + prefix + 'Rank');
     rankEl.textContent = (!isC04 && r.rank) ? String(r.rank) : '—';
   }
@@ -1165,7 +1165,7 @@
     var rank = index + 1;
     var top = rank <= 3;
     var medal = top
-      ? '<img class="rr-medal" src="../images/icon-rank.png" alt=""><span class="rr-medal-num">' + rank + '</span>'
+      ? '<img class="rr-medal" src="../images/icon-rank.webp" alt=""><span class="rr-medal-num">' + rank + '</span>'
       : '';
     return '<div class="rank-row' + (top ? ' top' : '') + (index % 2 === 0 ? ' odd' : '') + '">' +
       '<div class="rr-rank">' + rank + '</div>' + medal +
@@ -1282,10 +1282,10 @@
   /* 海报分层骨架：合成后 poster 被清空只留一张图，重复进入时用此模板恢复，
      保证 composePoster 每次都能取到 posterHero 的 src。 */
   var POSTER_HTML =
-    '<img class="poster-bg" src="../images/poster.png" alt="">' +
-    '<img class="poster-title" src="../images/title.png" alt="好运合合乐">' +
+    '<img class="poster-bg" src="../images/poster.webp" alt="">' +
+    '<img class="poster-title" src="../images/title.webp" alt="好运合合乐">' +
     '<div class="txt cream poster-name" id="posterName">好运小羊</div>' +
-    '<img class="poster-hero" id="posterHero" src="../images/object-l9.png" alt="">' +
+    '<img class="poster-hero" id="posterHero" src="../images/object-l9.webp" alt="">' +
     '<div class="txt cream poster-score-label">本局积分</div>' +
     '<div class="txt cream poster-score" id="posterScore">0</div>' +
     '<div class="txt cream poster-max" id="posterMax">最高合成 1 级 · 金铃</div>' +
@@ -1311,9 +1311,9 @@
     var FONT = '"PingFang SC","Noto Sans SC","Source Han Sans SC","Microsoft YaHei",sans-serif';
 
     Promise.all([
-      loadPosterImage('../images/poster.png'),
-      loadPosterImage('../images/title.png'),
-      loadPosterImage('../images/object-l9.png')
+      loadPosterImage('../images/poster.webp'),
+      loadPosterImage('../images/title.webp'),
+      loadPosterImage('../images/object-l9.webp')
     ]).then(function (imgs) {
       var canvas = document.createElement('canvas');
       canvas.width = 640; canvas.height = 900;

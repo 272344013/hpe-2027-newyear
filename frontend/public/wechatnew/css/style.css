@@ -34,7 +34,7 @@ img{display:block;border:0;}
   padding-bottom:env(safe-area-inset-bottom,0rem);
   background:
     linear-gradient(rgba(1,52,40,.62),rgba(1,52,40,.62)),
-    url(../images/background.png) center center / cover no-repeat,
+    url(../images/background.webp) center center / cover no-repeat,
     #046b52;
   overflow:hidden;
 }

@@ -66,11 +66,11 @@ body.b2-body{
   padding-bottom:env(safe-area-inset-bottom,0rem);
   background:
     -webkit-linear-gradient(rgba(1,52,40,.62),rgba(1,52,40,.62)),
-    url(../images/b2/bg-1672.png) center center / cover no-repeat,
+    url(../images/b2/bg-1672.webp) center center / cover no-repeat,
     #046b52;
   background:
     linear-gradient(rgba(1,52,40,.62),rgba(1,52,40,.62)),
-    url(../images/b2/bg-1672.png) center center / cover no-repeat,
+    url(../images/b2/bg-1672.webp) center center / cover no-repeat,
     #046b52;
   overflow:hidden;
 }

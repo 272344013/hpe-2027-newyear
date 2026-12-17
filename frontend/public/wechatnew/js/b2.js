@@ -533,15 +533,15 @@
     var canvas = $('#b2RulesCanvas');
     canvas.classList.toggle('is-tall-a', tab === 'a');
     canvas.classList.toggle('is-tall-b', tab === 'b');
-    $('#b2RulesBg').src = '../images/b2/' + (tab === 'a' ? 'bg-1940.png' : 'bg-2250.png');
+    $('#b2RulesBg').src = '../images/b2/' + (tab === 'a' ? 'bg-1940.webp' : 'bg-2250.webp');
     $('#b2Panel').className = 'b2-p10-panel ' + (tab === 'a' ? 'is-a' : 'is-b');
-    $('#b2Panel').src = '../images/b2/' + (tab === 'a' ? 'panel-rules-a.png' : 'panel-rules-b.png');
+    $('#b2Panel').src = '../images/b2/' + (tab === 'a' ? 'panel-rules-a.webp' : 'panel-rules-b.webp');
     $('#b2ContentA').hidden = tab !== 'a';
     $('#b2ContentB').hidden = tab !== 'b';
     $('#b2TabPlay').className = 'b2-btn b2-p10-tab tab-play' + (tab === 'a' ? ' is-on' : ' is-cream');
     $('#b2TabRank').className = 'b2-btn b2-p10-tab tab-rank tab-b' + (tab === 'b' ? ' is-on' : ' is-cream');
-    $('#b2TabPlayImg').src = '../images/b2/' + (tab === 'a' ? 'tab-play-on.png' : 'tab-play-off.png');
-    $('#b2TabRankImg').src = '../images/b2/' + (tab === 'b' ? 'tab-rank-on.png' : 'tab-rank-off.png');
+    $('#b2TabPlayImg').src = '../images/b2/' + (tab === 'a' ? 'tab-play-on.webp' : 'tab-play-off.webp');
+    $('#b2TabRankImg').src = '../images/b2/' + (tab === 'b' ? 'tab-rank-on.webp' : 'tab-rank-off.webp');
     $('#b2Ok').className = 'b2-btn b2-p10-ok ' + (tab === 'a' ? 'ok-a' : 'ok-b');
   }
 
@@ -673,11 +673,11 @@
     var pctEl = $('#b2Pct');
     var fillEl = $('#b2Fill');
     var queue = [
-      '../images/b2/sheep-fu-big.png', '../images/b2/art-home.png', '../images/b2/art-form.png',
-      '../images/b2/art-packet.png', '../images/b2/art-result.png', '../images/b2/art-login.png',
-      '../images/b2/title-02.png', '../images/b2/title-home.png', '../images/b2/title-profile.png',
-      '../images/b2/title-packet.png', '../images/b2/title-sent.png', '../images/b2/title-rules.png',
-      '../images/b2/panel-login.png', '../images/b2/panel-form.png'
+      '../images/b2/sheep-fu-big.webp', '../images/b2/art-home.webp', '../images/b2/art-form.webp',
+      '../images/b2/art-packet.webp', '../images/b2/art-result.webp', '../images/b2/art-login.webp',
+      '../images/b2/title-02.webp', '../images/b2/title-home.webp', '../images/b2/title-profile.webp',
+      '../images/b2/title-packet.webp', '../images/b2/title-sent.webp', '../images/b2/title-rules.webp',
+      '../images/b2/panel-login.webp', '../images/b2/panel-form.webp'
     ];
     var total = queue.length;
     var done = 0;
