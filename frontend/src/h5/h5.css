@@ -15,39 +15,7 @@
   color: var(--h5-cream);
   position: relative;
   isolation: isolate;
-  /* 与设计版游戏页统一底图：明亮 background.png + 底部云纹，无暗遮罩。
-     左右红花写死为固定像素定位（见下方 ::before/::after），不随视口或输入法弹起而移动 */
-  background:
-    url("/wechat/images/decor-bottom.png") left bottom / 100% auto no-repeat,
-    url("/wechat/images/background.png") center top / cover no-repeat,
-    var(--h5-green);
-}
-/* 右侧红花：固定像素，镜像同设计版 B01/C02/S03 右侧装饰。
-   decor-left.png 左侧带一条长棕色花枝，设计版用负 left/超出 right 把枝所在一侧
-   裁到屏幕外约 26~28%；此处按同比例外推，只露花朵，避免"根很长" */
-.h5-scope::before {
-  content: "";
-  position: fixed;
-  top: calc(135 * var(--u));
-  right: calc(-24 * var(--u));
-  width: calc(88 * var(--u));
-  aspect-ratio: 209 / 118;
-  background: url("/wechat/images/decor-left.png") center / contain no-repeat;
-  transform: scaleX(-1);
-  pointer-events: none;
-  z-index: -1;
-}
-/* 左侧红花：固定像素，不再用百分比背景定位（输入法弹起时会上移） */
-.h5-scope::after {
-  content: "";
-  position: fixed;
-  top: calc(81 * var(--u));
-  left: calc(-24 * var(--u));
-  width: calc(92 * var(--u));
-  aspect-ratio: 209 / 118;
-  background: url("/wechat/images/decor-left.png") center / contain no-repeat;
-  pointer-events: none;
-  z-index: -1;
+  background: var(--h5-green);
 }
 .h5-scope, .h5-scope * { box-sizing: border-box; }
 .h5-scope * { margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -67,8 +35,6 @@
 .h5-banner-title { width: 78%; max-width: calc(320 * var(--u)); }
 .h5-banner-subtitle { width: 62%; max-width: calc(250 * var(--u)); margin-top: calc(10 * var(--u)); }
 .h5-card {
-  /* 直接用规则页信息区原图：自带奶油纸纹理/浅黄缝线描边 */
-  background: url("/wechat/images/panel-reading.png") center / 100% 100% no-repeat;
   margin: calc(14 * var(--u)) calc(20 * var(--u)) 0; padding: calc(26 * var(--u)) calc(24 * var(--u));
   display: flex; flex-direction: column; gap: calc(12 * var(--u));
   border: 0; border-radius: 0;
@@ -302,7 +268,6 @@
 .home-modules { display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
 .home-card {
   display: flex; align-items: center; gap: calc(14 * var(--u)); width: 100%; text-align: left;
-  background: url("/wechat/images/button-cream.png") center / 100% 100% no-repeat;
   border: 0; border-radius: 0; padding: calc(22 * var(--u)) calc(20 * var(--u)); cursor: pointer;
   font-family: inherit;
 }
@@ -318,7 +283,6 @@
 /* 个人信息 */
 .profile-panel { padding: calc(16 * var(--u)) calc(16 * var(--u)) calc(16 * var(--u)); }
 .profile-card {
-  background: url("/wechat/images/panel-reading.png") center / 100% 100% no-repeat;
   padding: calc(18 * var(--u)) calc(22 * var(--u));
   display: flex; flex-direction: column; gap: calc(10 * var(--u));
   border: 0; border-radius: 0;
