@@ -4,6 +4,10 @@
 查询接口（gethbinfo）同步；已是 已领取(received)/已退回(refunded) 终态
 的不再重复调微信。
 """
+import random
+import threading
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -11,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import GameScore, H5User, RedPacket
+from ..models import GameScore, H5User, RedPacket, RedpackTier
 from ..services.wechat_redpack import WX_STATUS_MAP, query_redpack, send_redpack
 from ..services import wxpay_v3
 from ..services.activity_time import status_dict
@@ -23,6 +27,9 @@ _UNSETTLED = ("pending", "succeeded")
 
 # 好运排行榜前 N 名发实物奖品，不能领红包
 PHYSICAL_GIFT_RANK_LIMIT = 30
+
+# 领取串行锁：同一进程内连点/并发只放一笔进来，配合 _draw_tier 的行锁不超发、不重复扣库存
+_CLAIM_LOCK = threading.Lock()
 
 
 def _rank_info(user: H5User, db: Session) -> tuple[int | None, bool]:
@@ -88,20 +95,23 @@ def _status_dict(record: RedPacket | None, user: H5User, db: Session) -> dict:
         "enabled": st["redpack"] == "ongoing",   # D03：开放前/截止后禁用领取
         "redpack_phase": st["redpack"],          # before | ongoing | ended
         "rank": rank,                            # 当前排行榜名次（未打分为 None）
-        "physical_gift": physical_gift,          # 前 30 名：只领实物，不领红包
+        "physical_gift": physical_gift,          # 是否实物奖获得者（可兼得，不影响领红包）
         "rank_limit": PHYSICAL_GIFT_RANK_LIMIT,
         "redpack_times": {
             "start": st["times"].get("redpack_start", ""),
             "end": st["times"].get("redpack_end", ""),
         },
-        "amount_fen": settings.REDPACK_AMOUNT_FEN,
+        "amount_fen": record.amount_fen if record else 0,   # 未分配时为 0，分配后才有金额
         "mode": settings.REDPACK_MODE,
         "provider": settings.REDPACK_PROVIDER,
-        "claimed": record is not None,
+        # 两个维度：是否分配、是否领取（转账接口已受理）
+        "allocated": record is not None,
+        "received": record is not None and record.status in ("succeeded", "received", "pending"),
+        "claimed": record is not None and record.status in ("succeeded", "received", "pending"),  # 兼容旧字段=已领取
         "status": record.status if record else "",
         "claimed_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S") if record and record.created_at else "",
-        # 待领取状态且是商家转账时，带上重新拉起收款页所需信息
-        "package_info": (record.package_info if record and record.status == "succeeded" else "") or "",
+        # 已受理未到账时带上重新拉起收款页所需信息
+        "package_info": (record.package_info if record and record.status in ("pending", "succeeded") else "") or "",
         "mch_id": settings.REDPACK_MCH_ID,
         "appid": settings.WX_APPID,
     }
@@ -109,19 +119,200 @@ def _status_dict(record: RedPacket | None, user: H5User, db: Session) -> dict:
 
 @router.get("/status")
 def status(user: H5User = Depends(get_current_user), db: Session = Depends(get_db)):
-    record = db.query(RedPacket).filter(RedPacket.user_id == user.id).first()
+    record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
     record = sync_wx_status(record, db)
+    return _status_dict(record, user, db)
+
+
+def _draw_tier(db: Session) -> RedpackTier:
+    """按剩余数量加权抽一档，并在同一事务内预占该档 1 个名额。
+
+    行锁（FOR UPDATE）保证并发下已发放+预占不超过各档上限。
+    可用完的档位跳过、各档不互借。库存不足抛 400（不建订单）。
+    """
+    tiers = (
+        db.query(RedpackTier)
+        .order_by(RedpackTier.id)
+        .with_for_update()
+        .all()
+    )
+    if not tiers:
+        raise HTTPException(500, "红包档位未初始化")
+
+    available = []
+    for t in tiers:
+        left = int(t.limit_count) - int(t.issued_count) - int(t.reserved_count)
+        available.append(max(0, left))
+
+    total_left = sum(available)
+    if total_left <= 0:
+        reserved = sum(int(t.reserved_count) for t in tiers)
+        # 还有名额被预占、尚未确认为已发放 → 稍后再试；否则真的发完了
+        if reserved > 0:
+            raise HTTPException(400, "请稍后再试")
+        raise HTTPException(400, "红包已领完")
+
+    # 按剩余可用数加权：从「可用红包池」中等概率抽一个
+    chosen = random.choices(tiers, weights=available, k=1)[0]
+    chosen.reserved_count = int(chosen.reserved_count) + 1
+    db.add(chosen)
+    db.commit()
+    return chosen
+
+
+def _release_reservation(db: Session, tier: RedpackTier) -> None:
+    """发放确认失败时，释放一次预占（仅未确认为已发放时）。"""
+    tier.reserved_count = max(0, int(tier.reserved_count) - 1)
+    db.add(tier)
+    db.commit()
+
+
+def _confirm_issued(db: Session, tier: RedpackTier) -> None:
+    """预占转已发放。"""
+    tier.reserved_count = max(0, int(tier.reserved_count) - 1)
+    tier.issued_count = int(tier.issued_count) + 1
+    db.add(tier)
+    db.commit()
+
+
+@router.post("/allocate")
+def allocate(user: H5User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """第一步·分配红包：抽档、确定金额、占用库存；不转账。
+
+    幂等：已分配未领取直接返回已有金额；已领取返回当前状态。
+    分配后状态为 allocated（已分配、未领取），点弹层 X 关闭也保留名额。
+    """
+    with _CLAIM_LOCK:
+        st = status_dict(db)
+        if st["redpack"] == "before":
+            raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
+        if st["redpack"] == "ended":
+            raise HTTPException(400, "本次红包领取已结束")
+
+        record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
+        # 已领取/处理中：幂等返回，不重复占用库存
+        if record and record.status in ("succeeded", "received", "pending"):
+            return _status_dict(record, user, db)
+        # 已分配未领取：幂等返回已有金额
+        if record and record.status == "allocated":
+            return _status_dict(record, user, db)
+
+        # failed：转账失败，复用已分配金额与已占用库存，改回 allocated 供重试
+        if record and record.status == "failed":
+            record.status = "allocated"
+            record.err_msg = ""
+            db.add(record)
+            db.commit()
+            return _status_dict(record, user, db)
+
+        # 无记录：新建；refunded：复用原记录（部分唯一索引下同一用户只能有一条未解绑记录）
+        tier = _draw_tier(db)
+        amount = int(tier.amount_fen)
+        if record is None:
+            record = RedPacket(user_id=user.id, amount_fen=amount, status="allocated")
+        else:  # refunded 等其它终态：复用原行，换新金额重新分配
+            record.amount_fen = amount
+            record.status = "allocated"
+            record.err_msg = ""
+            record.mch_billno = ""
+            record.wx_status = ""
+            record.package_info = ""
+        db.add(record)
+        db.commit()
+        _confirm_issued(db, tier)   # 分配即占用名额（与是否领取无关）
+        return _status_dict(record, user, db)
+
+
+@router.post("/receive")
+def receive(user: H5User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """第二步·领取红包：对已分配的记录发起转账；转账受理成功即视为已领取。"""
+    with _CLAIM_LOCK:
+        return _receive(user, db)
+
+
+def _receive(user: H5User, db: Session) -> dict:
+    st = status_dict(db)
+    if st["redpack"] == "before":
+        raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
+    if st["redpack"] == "ended":
+        raise HTTPException(400, "本次红包领取已结束")
+
+    record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
+    # 已领取/处理中：幂等返回
+    if record and record.status in ("succeeded", "received", "pending"):
+        return _status_dict(record, user, db)
+    if not record or record.status != "allocated":
+        raise HTTPException(400, "请先分配红包")
+
+    amount = int(record.amount_fen)
+    # 测试期真实打款金额：>0 时用固定测试额，但记录/库存/展示仍按抽档金额 amount
+    transfer_amount = settings.REDPACK_TEST_TRANSFER_FEN or amount
+
+    # 测试模式：不打款，直接视为领取成功（实际打款额记 0，展示回退为分配金额）
+    if settings.REDPACK_MODE == "mock":
+        record.status = "succeeded"
+        record.mch_billno = "MOCK" + datetime.now().strftime("%Y%m%d%H%M%S")
+        record.actual_amount_fen = 0
+        db.add(record)
+        db.commit()
+        return _status_dict(record, user, db)
+
+    if not user.openid:
+        raise HTTPException(400, "该账号未绑定微信，无法领取红包")
+
+    # 商家转账(APIv3)：转账受理成功即标记已领取，返回 package_info 拉起收款页
+    # 测试期用固定测试额打款；分配金额/库存/后台记录仍按抽档金额
+    if settings.REDPACK_PROVIDER == "transfer":
+        # 实际打款额 = 本次真实传给微信转账接口的金额；无论成功失败都记录
+        record.actual_amount_fen = transfer_amount
+        result, err = wxpay_v3.create_transfer(openid=user.openid, amount_fen=transfer_amount, user_id=user.id)
+        if err:
+            record.status = "failed"
+            record.err_msg = err[:250]
+            if result.get("out_bill_no"):
+                record.mch_billno = result["out_bill_no"]   # 失败也留商户单号，便于与接口日志核对
+            db.add(record)
+            db.commit()
+            raise HTTPException(502, f"转账失败：{err}")
+        record.status = wxpay_v3.WX_STATE_MAP.get(result["state"], "succeeded")
+        record.mch_billno = result["out_bill_no"]
+        record.wx_status = result["state"]
+        record.package_info = result.get("package_info", "")
+        record.actual_amount_fen = transfer_amount   # 实际打款额（测试期固定）
+        db.add(record)
+        db.commit()
+        return _status_dict(record, user, db)
+
+    # 现金红包(APIv2)
+    billno, err = send_redpack(openid=user.openid, amount_fen=transfer_amount)
+    if err:
+        record.status = "failed"
+        record.err_msg = err[:250]
+        db.add(record)
+        db.commit()
+        raise HTTPException(502, f"红包发放失败：{err}")
+    record.status = "succeeded"
+    record.mch_billno = billno
+    record.actual_amount_fen = transfer_amount
+    db.add(record)
+    db.commit()
     return _status_dict(record, user, db)
 
 
 @router.post("/claim")
 def claim(user: H5User = Depends(get_current_user), db: Session = Depends(get_db)):
+    # 串行化：连点 / 并发只放一笔进来，避免同一员工重复领取、重复扣库存
+    with _CLAIM_LOCK:
+        return _claim(user, db)
+
+
+def _claim(user: H5User, db: Session) -> dict:
     st = status_dict(db)
     if st["redpack"] == "before":
         raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始领取")
     if st["redpack"] == "ended":
         raise HTTPException(400, "本次红包领取已结束")
-    record = db.query(RedPacket).filter(RedPacket.user_id == user.id).first()
+    record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
     if record is not None:
         if record.status in ("succeeded", "received"):
             raise HTTPException(400, "您已领取过红包，不能重复领取")
@@ -129,36 +320,52 @@ def claim(user: H5User = Depends(get_current_user), db: Session = Depends(get_db
             raise HTTPException(400, "红包发放处理中，请稍后刷新查看")
         # failed/refunded：允许重新发放（复用本条记录）
 
-    rank, physical_gift = _rank_info(user, db)
-    if physical_gift:
-        raise HTTPException(
-            400,
-            f"您在好运排行榜第 {rank} 名，属于第 1–{PHYSICAL_GIFT_RANK_LIMIT} 名（含第 {PHYSICAL_GIFT_RANK_LIMIT} 名）实物奖品获得者，"
-            f"红包仅面向第 {PHYSICAL_GIFT_RANK_LIMIT + 1} 名及以后的员工",
-        )
+    # 实物奖与红包可兼得：排行榜前 30 名同样可以领取红包，不再按名次拦截。
 
-    amount = settings.REDPACK_AMOUNT_FEN
+    # 从 4 档库存按剩余数量加权抽一档，并在同一事务内预占 1 个名额。
+    # 库存不足会抛 400，此时不建订单、不改按钮状态。
+    tier = _draw_tier(db)
+    amount = int(tier.amount_fen)
+
     record = record or RedPacket(user_id=user.id, amount_fen=amount, status="pending")
+    record.amount_fen = amount
     record.status = "pending"
     record.err_msg = ""
     db.add(record)
     db.commit()
 
+    # ---- 测试模式：抽中金额并占用库存，但不真实打款 ----
+    if settings.REDPACK_MODE == "mock":
+        _confirm_issued(db, tier)
+        record.status = "succeeded"
+        record.mch_billno = "MOCK" + datetime.now().strftime("%Y%m%d%H%M%S")
+        db.commit()
+        return {
+            "ok": True, "amount_fen": amount, "mode": "mock",
+            "provider": "mock", "billno": record.mch_billno,
+            "claimed_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S") if record.created_at else "",
+        }
+
     # 真实发放需要用户的微信 openid（现金红包是打款到个人零钱，必须有收款方）
-    if settings.REDPACK_MODE == "real" and not user.openid:
+    if not user.openid:
+        _release_reservation(db, tier)
         record.status = "failed"
         record.err_msg = "未绑定微信 openid，无法发放"
         db.commit()
         raise HTTPException(400, "该账号未绑定微信，无法发放红包（需微信授权登录后重试）")
 
     # ---- 商家转账(APIv3)：创建转账单，返回 package_info 给前端拉起确认收款页 ----
-    if settings.REDPACK_PROVIDER == "transfer" and settings.REDPACK_MODE == "real":
+    if settings.REDPACK_PROVIDER == "transfer":
         result, err = wxpay_v3.create_transfer(openid=user.openid, amount_fen=amount, user_id=user.id)
         if err:
+            _release_reservation(db, tier)
             record.status = "failed"
             record.err_msg = err[:250]
+            if result.get("out_bill_no"):
+                record.mch_billno = result["out_bill_no"]   # 失败也留商户单号，便于与接口日志核对
             db.commit()
             raise HTTPException(502, f"转账失败：{err}")
+        _confirm_issued(db, tier)
         record.status = wxpay_v3.WX_STATE_MAP.get(result["state"], "succeeded")
         record.mch_billno = result["out_bill_no"]       # 商户单号（后续查单用）
         record.wx_status = result["state"]
@@ -176,10 +383,12 @@ def claim(user: H5User = Depends(get_current_user), db: Session = Depends(get_db
     # ---- 现金红包(APIv2) 原逻辑 ----
     billno, err = send_redpack(openid=user.openid, amount_fen=amount)
     if err:
+        _release_reservation(db, tier)
         record.status = "failed"
         record.err_msg = err[:250]
         db.commit()
         raise HTTPException(502, f"红包发放失败：{err}")
+    _confirm_issued(db, tier)
     record.status = "succeeded"
     record.mch_billno = billno
     db.commit()

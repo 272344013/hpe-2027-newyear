@@ -6,8 +6,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .database import Base, SessionLocal, engine, ensure_schema
-from .models import AdminUser  # noqa: F401  确保模型注册到 Base.metadata
+from .database import Base, SessionLocal, engine, ensure_schema, seed_redpack_tiers
+from .models import AdminUser, RedpackTier  # noqa: F401  确保模型注册到 Base.metadata
 from .routers import (
     admin_auth, admin_config, admin_login_logs, admin_redpackets, admin_scores, admin_stats, admin_users,
     admin_wxlogs, h5_auth, h5_game, h5_redpacket, h5_rules,
@@ -32,6 +32,7 @@ def _seed() -> None:
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
     ensure_schema()
+    seed_redpack_tiers()
     _seed()
     yield
 

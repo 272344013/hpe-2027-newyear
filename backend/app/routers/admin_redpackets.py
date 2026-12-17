@@ -1,20 +1,25 @@
 """红包发放记录（后台查看）。"""
+from datetime import date, datetime, time, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..csv_utils import csv_response
 from ..database import get_db
 from ..deps import get_current_admin
-from ..models import H5User, RedPacket
+from ..models import H5User, RedPacket, RedpackTier
 from ..services.wechat_redpack import WX_STATUS_MAP, query_redpack
 from ..services import wxpay_v3
+from ..services.redpack_stock import release_stock
 
 router = APIRouter(prefix="/api/admin/redpackets", tags=["admin-redpackets"])
 
 # 状态 → 中文（列表/导出共用）
 STATUS_CN = {
     "pending": "发放处理中",
+    "allocated": "已分配未领取",
     "succeeded": "已发放(待领取)",
     "received": "已领取",
     "refunded": "已退回",
@@ -25,6 +30,31 @@ PROVIDER_CN = {"cash": "现金红包", "transfer": "商家转账"}
 
 # 非终态：只有这些状态才调微信查询，终态(已领取/已退回/失败)不再查
 _UNSETTLED = ("pending", "succeeded")
+
+# 双状态口径（与 H5 _status_dict 一致）
+_RECEIVED_STATES = ("succeeded", "received", "pending")  # 转账已受理=已领取
+# 实际打款额：0 表示历史记录，回退为分配金额
+_EFFECTIVE_ACTUAL = case((RedPacket.actual_amount_fen > 0, RedPacket.actual_amount_fen), else_=RedPacket.amount_fen)
+
+
+def _fen(value: str, label: str) -> int | None:
+    """查询金额（元字符串）转分；空返回 None。"""
+    if not value or not str(value).strip():
+        return None
+    try:
+        return int(round(float(value) * 100))
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{label}格式不正确")
+
+
+def allocate_cn(r: RedPacket) -> str:
+    """分配状态：解绑=未分配（用户可重新分配），否则已分配。"""
+    return "未分配" if r.unbound else "已分配"
+
+
+def receive_cn(r: RedPacket) -> str:
+    """领取状态：转账已受理=已领取。"""
+    return "已领取" if r.status in _RECEIVED_STATES else "未领取"
 
 
 @router.post("/refresh")
@@ -65,21 +95,165 @@ def refresh_status(
     return {"ok": True, "checked": checked, "updated": updated, "errors": errors[:5]}
 
 
+@router.get("/tiers")
+def list_tiers(
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """红包档位配置与库存：4 档金额、上限、已发放、预占。"""
+    rows = db.query(RedpackTier).order_by(RedpackTier.id).all()
+    return {
+        "tiers": [
+            {
+                "id": t.id,
+                "amount_fen": t.amount_fen,
+                "limit_count": t.limit_count,
+                "issued_count": t.issued_count,
+                "reserved_count": t.reserved_count,
+                "available": max(0, t.limit_count - t.issued_count - t.reserved_count),
+            }
+            for t in rows
+        ]
+    }
+
+
+@router.put("/tiers")
+def save_tiers(
+    body: dict,
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """保存红包档位金额与上限（不改已发放/预占计数）。"""
+    tiers_in = body.get("tiers")
+    if not isinstance(tiers_in, list):
+        raise HTTPException(400, "tiers 必须是数组")
+    for item in tiers_in:
+        tid = item.get("id")
+        t = db.query(RedpackTier).filter(RedpackTier.id == tid).first()
+        if not t:
+            raise HTTPException(400, f"档位 {tid} 不存在")
+        try:
+            amount = int(item.get("amount_fen", t.amount_fen))
+            limit = int(item.get("limit_count", t.limit_count))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "金额和数量必须是整数")
+        if amount <= 0:
+            raise HTTPException(400, "金额必须大于 0")
+        if limit < 0:
+            raise HTTPException(400, "数量不能为负")
+        if limit < t.issued_count + t.reserved_count:
+            raise HTTPException(400, f"上限不能小于已发放+预占（{t.issued_count + t.reserved_count}）")
+        t.amount_fen = amount
+        t.limit_count = limit
+        db.add(t)
+    db.commit()
+    return {"ok": True}
+
+
+def _apply_filters(
+    q,
+    date_from: str = "", date_to: str = "",
+    allocate_status: str = "", receive_status: str = "",
+    amount_min: str = "", amount_max: str = "",
+    actual_min: str = "", actual_max: str = "",
+):
+    """红包记录统一筛选：时间 + 分配状态 + 领取状态 + 分配金额区间 + 实际金额区间。"""
+    if date_from:
+        try:
+            d = date.fromisoformat(date_from)
+        except ValueError:
+            raise HTTPException(400, "开始日期格式应为 YYYY-MM-DD")
+        q = q.filter(RedPacket.created_at >= datetime.combine(d, time.min))
+    if date_to:
+        try:
+            d = date.fromisoformat(date_to)
+        except ValueError:
+            raise HTTPException(400, "结束日期格式应为 YYYY-MM-DD")
+        q = q.filter(RedPacket.created_at < datetime.combine(d, time.min) + timedelta(days=1))
+
+    # 分配状态：allocated=已分配(unbound=false)，unallocated=未分配(已解绑)
+    if allocate_status == "allocated":
+        q = q.filter(RedPacket.unbound.is_(False))
+    elif allocate_status == "unallocated":
+        q = q.filter(RedPacket.unbound.is_(True))
+
+    # 领取状态：received=已领取，unreceived=未领取
+    if receive_status == "received":
+        q = q.filter(RedPacket.status.in_(_RECEIVED_STATES))
+    elif receive_status == "unreceived":
+        q = q.filter(~RedPacket.status.in_(_RECEIVED_STATES))
+
+    # 分配金额区间（元输入转分）
+    lo, hi = _fen(amount_min, "分配金额下限"), _fen(amount_max, "分配金额上限")
+    if lo is not None:
+        q = q.filter(RedPacket.amount_fen >= lo)
+    if hi is not None:
+        q = q.filter(RedPacket.amount_fen <= hi)
+
+    # 实际打款金额区间（历史记录按分配金额计算）
+    alo, ahi = _fen(actual_min, "实际金额下限"), _fen(actual_max, "实际金额上限")
+    if alo is not None:
+        q = q.filter(_EFFECTIVE_ACTUAL >= alo)
+    if ahi is not None:
+        q = q.filter(_EFFECTIVE_ACTUAL <= ahi)
+    return q
+
+
 @router.get("")
 def list_redpackets(
     page: int = 1,
     size: int = Query(50, le=500),
+    date_from: str = "",
+    date_to: str = "",
+    allocate_status: str = "",
+    receive_status: str = "",
+    amount_min: str = "",
+    amount_max: str = "",
+    actual_min: str = "",
+    actual_max: str = "",
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    q = db.query(RedPacket, H5User).join(H5User, H5User.id == RedPacket.user_id)
+    q = _apply_filters(
+        db.query(RedPacket, H5User).join(H5User, H5User.id == RedPacket.user_id),
+        date_from, date_to, allocate_status, receive_status, amount_min, amount_max, actual_min, actual_max,
+    )
     total = q.count()
     rows = q.order_by(RedPacket.id.desc()).offset((page - 1) * size).limit(size).all()
+
+    # 已领取统计（全量口径，不受分页影响）
+    from sqlalchemy import func as _func
+    stat = db.query(
+        _func.count(RedPacket.id),
+        _func.coalesce(_func.sum(RedPacket.amount_fen), 0),
+        _func.count().filter(RedPacket.status.in_(("succeeded", "received"))),
+        _func.count().filter(RedPacket.status == "received"),
+        _func.count().filter(RedPacket.status == "failed"),
+    ).one()
+    tiers = db.query(RedpackTier).order_by(RedpackTier.id).all()
+    tier_stat = [
+        {
+            "amount_fen": t.amount_fen,
+            "limit_count": t.limit_count,
+            "issued_count": t.issued_count,
+            "reserved_count": t.reserved_count,
+            "available": max(0, t.limit_count - t.issued_count - t.reserved_count),
+        }
+        for t in tiers
+    ]
     return {
         "total": total, "page": page, "size": size,
         "mode": settings.REDPACK_MODE,
         "provider": settings.REDPACK_PROVIDER,
         "provider_cn": PROVIDER_CN.get(settings.REDPACK_PROVIDER, settings.REDPACK_PROVIDER),
+        "stats": {
+            "claimed_count": int(stat[0] or 0),                 # 已领取（有记录即已领）
+            "claimed_amount_fen": int(stat[1] or 0),            # 已领取总金额
+            "issued_count": int(stat[2] or 0),                  # 已发放成功
+            "received_count": int(stat[3] or 0),                # 确认到账
+            "failed_count": int(stat[4] or 0),                  # 发放失败
+            "tiers": tier_stat,
+        },
         "list": [
             {
                 "id": r.id, "user_id": r.user_id, "eid": u.eid, "email": u.email,
@@ -87,14 +261,79 @@ def list_redpackets(
                 "nickname": u.nickname or "", "name": u.name,
                 "phone": u.phone or "", "province": u.province or "", "city": u.city or "",
                 "district": u.district or "", "address": u.address or "",
-                "amount_fen": r.amount_fen, "status": r.status,
-                "status_cn": STATUS_CN.get(r.status, r.status), "wx_status": r.wx_status,
+                "amount_fen": r.amount_fen,
+                "actual_amount_fen": (int(r.actual_amount_fen) if r.actual_amount_fen and r.actual_amount_fen > 0 else int(r.amount_fen)),
+                "status": r.status,
+                "allocate_cn": allocate_cn(r),
+                "receive_cn": receive_cn(r),
+                "wx_status": r.wx_status,
                 "mch_billno": r.mch_billno, "err_msg": r.err_msg,
+                "unbound": bool(r.unbound),
+                "status_cn": (STATUS_CN.get(r.status, r.status) + "·已解绑") if r.unbound else STATUS_CN.get(r.status, r.status),
                 "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S") if r.created_at else "",
             }
             for r, u in rows
         ],
     }
+
+
+def _delete_records(db: Session, recs: list[RedPacket]) -> int:
+    """统一删除：先回退档位库存，再删记录。"""
+    for rec in recs:
+        release_stock(db, rec)
+        db.delete(rec)
+    db.commit()
+    return len(recs)
+
+
+def _parse_ids(body: dict) -> list[int]:
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "请先勾选要删除的记录")
+    try:
+        return [int(x) for x in ids]
+    except (TypeError, ValueError):
+        raise HTTPException(400, "ids 必须是整数数组")
+
+
+@router.post("/batch-delete")
+def batch_delete_redpackets(
+    body: dict,
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """批量删除选中的红包记录，并回退各记录占用的档位库存。"""
+    ids = _parse_ids(body)
+    recs = db.query(RedPacket).filter(RedPacket.id.in_(ids)).all()
+    return {"ok": True, "deleted": _delete_records(db, recs)}
+
+
+@router.delete("/clear")
+def clear_redpackets(
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """一键清空全部红包记录，并回退全部档位库存。"""
+    recs = db.query(RedPacket).all()
+    return {"ok": True, "deleted": _delete_records(db, recs)}
+
+
+@router.post("/{rp_id}/unbind")
+def unbind_redpacket(
+    rp_id: int,
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """解绑红包记录：保留数据、不回退库存，仅解除「一人一条」占用，用户可重新领取。"""
+    rec = db.query(RedPacket).filter(RedPacket.id == rp_id).first()
+    if not rec:
+        raise HTTPException(404, "记录不存在")
+    if rec.unbound:
+        return {"ok": True, "unbound": True, "msg": "该记录已解绑"}
+    rec.unbound = True
+    db.add(rec)
+    db.commit()
+    return {"ok": True, "unbound": True, "msg": "已解绑，该用户可重新领取红包"}
 
 
 @router.delete("/{rp_id}")
@@ -103,32 +342,41 @@ def delete_redpacket(
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """删除红包记录（测试用：删除后该用户可重新领取）。"""
+    """删除红包记录（测试用：删除后该用户可重新领取，库存同步回退）。"""
     rec = db.query(RedPacket).filter(RedPacket.id == rp_id).first()
     if not rec:
         raise HTTPException(404, "记录不存在")
-    db.delete(rec)
-    db.commit()
-    return {"ok": True}
+    return {"ok": True, "deleted": _delete_records(db, [rec])}
 
 
 @router.get("/export")
 def export_redpackets(
+    date_from: str = "",
+    date_to: str = "",
+    allocate_status: str = "",
+    receive_status: str = "",
+    amount_min: str = "",
+    amount_max: str = "",
+    actual_min: str = "",
+    actual_max: str = "",
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    rows = (
-        db.query(RedPacket, H5User).join(H5User, H5User.id == RedPacket.user_id)
-        .order_by(RedPacket.id.desc()).all()
-    )
+    rows = _apply_filters(
+        db.query(RedPacket, H5User).join(H5User, H5User.id == RedPacket.user_id),
+        date_from, date_to, allocate_status, receive_status, amount_min, amount_max, actual_min, actual_max,
+    ).order_by(RedPacket.id.desc()).all()
     return csv_response(
         "红包发放记录.csv",
         ["ID", "EID", "邮箱", "名单姓名", "所属地区", "昵称", "收件人", "手机号", "省份", "城市", "区县", "详细地址",
-         "金额(元)", "状态", "商户单号", "失败原因", "时间"],
+         "分配金额(元)", "实际打款(元)", "分配状态", "领取状态", "状态", "商户单号", "失败原因", "时间"],
         [
             [r.id, u.eid, u.email, u.roster_name or "", u.roster_region or "", u.nickname, u.name, u.phone,
              u.province, u.city, u.district, u.address,
-             f"{r.amount_fen / 100:.2f}", STATUS_CN.get(r.status, r.status),
+             f"{r.amount_fen / 100:.2f}",
+             f"{(r.actual_amount_fen if r.actual_amount_fen > 0 else r.amount_fen) / 100:.2f}",
+             allocate_cn(r), receive_cn(r),
+             STATUS_CN.get(r.status, r.status) + ("·已解绑" if r.unbound else ""),
              r.mch_billno, r.err_msg or "",
              r.created_at.strftime("%Y-%m-%d %H:%M:%S") if r.created_at else ""]
             for r, u in rows

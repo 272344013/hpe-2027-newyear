@@ -35,6 +35,7 @@ services:
       # ---- 红包配置 ----
       REDPACK_MODE: ${REDPACK_MODE:-mock}          # mock=体验模式，不调微信真实接口
       REDPACK_AMOUNT_FEN: ${REDPACK_AMOUNT_FEN:-166}
+      REDPACK_TEST_TRANSFER_FEN: ${REDPACK_TEST_TRANSFER_FEN:-0}   # 测试期真实打款固定金额(分)，0=按分配金额
       REDPACK_SEND_NAME: ${REDPACK_SEND_NAME:-HPE}
       REDPACK_WISHING: ${REDPACK_WISHING:-祝您E马当先，骥遇新篇！}
       REDPACK_ACT_NAME: ${REDPACK_ACT_NAME:-2027 HPE新年活动}

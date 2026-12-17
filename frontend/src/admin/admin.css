@@ -156,13 +156,13 @@
   overflow-x: auto; border: 1px solid var(--adm-line);
   border-radius: var(--adm-radius); background: #fff;
 }
-.adm-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
+.adm-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 0; table-layout: auto; }
 .adm-table th {
   background: #f7f9fc; color: var(--adm-ink-2); font-weight: 600; font-size: 12.5px;
-  padding: 10px 12px; border-bottom: 1px solid var(--adm-line); white-space: nowrap;
+  padding: 10px 10px; border-bottom: 1px solid var(--adm-line); white-space: normal; word-break: break-word;
   text-align: left; /* 覆盖 th 浏览器默认居中，与内容对齐（health2026 同款） */
 }
-.adm-table td { padding: 11px 12px; border-bottom: 1px solid #f1f4f9; vertical-align: middle; color: var(--adm-ink); }
+.adm-table td { padding: 10px; border-bottom: 1px solid #f1f4f9; vertical-align: middle; color: var(--adm-ink); word-break: break-word; overflow-wrap: anywhere; }
 .adm-table tbody tr:last-child td { border-bottom: none; }
 .adm-table tbody tr:hover td { background: #fbfdfe; }
 .adm-table__placeholder { text-align: center; color: var(--adm-ink-3); padding: 34px 0 !important; font-size: 13px; }
@@ -307,3 +307,26 @@
 .adm-hint { font-size: 12px; color: var(--adm-muted, #7a8699); margin: 0 0 6px; }
 .adm-textarea { width: 100%; border: 1px solid var(--adm-line); border-radius: 8px; padding: 12px; font: inherit; color: var(--adm-ink, #101a2b); background: #fff; resize: vertical; }
 .adm-daily-text { min-height: 320px; line-height: 1.7; margin-top: 12px; }
+
+/* 红包记录页：各档明细与档位配置左右并排（两列等高） */
+.adm-rp-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+@media (max-width: 860px) { .adm-rp-two-col { grid-template-columns: 1fr; } }
+/* 档位配置卡片：顶部放标题+保存按钮+提示，内容高度与明细表贴近 */
+.adm-config-card { display: flex; flex-direction: column; }
+.adm-config-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.adm-config-desc { color: #86909c; font-size: 12.5px; line-height: 1.5; margin: 0 0 10px; }
+.adm-config-card .adm-field { margin-bottom: 10px; }
+.adm-config-card .adm-input { padding: 7px 10px; }
+/* 各档领取明细：紧凑表格，去掉最小宽度避免横向滚动条 */
+.adm-mini-table { overflow-x: hidden; }
+.adm-mini-table .adm-table { min-width: 0; font-size: 12px; table-layout: auto; }
+.adm-mini-table .adm-table th,
+.adm-mini-table .adm-table td { padding: 7px 6px; font-size: 12px; white-space: normal; }
+.adm-mini-table .adm-score-cell { font-variant-numeric: tabular-nums; }
+/* 查询筛选：横排一行，控件统一 130px，贴在列表上方 */
+.adm-rp-filters { margin-bottom: 14px; }
+.adm-rp-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.adm-rp-filter-item { display: flex; align-items: center; gap: 6px; }
+.adm-rp-filter-label { font-size: 12.5px; color: var(--adm-ink-2, #4e5969); font-weight: 600; white-space: nowrap; }
+.adm-rp-ctl { width: 130px; flex: 0 0 130px; padding: 7px 8px; font-size: 12.5px; }
+.adm-rp-filter-note { color: #86909c; font-size: 12px; margin: 8px 0 0; }

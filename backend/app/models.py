@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -91,7 +91,8 @@ class RedPacket(Base):
     __tablename__ = "red_packets"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
-    amount_fen: Mapped[int] = mapped_column(Integer)
+    amount_fen: Mapped[int] = mapped_column(Integer)  # 分配金额（抽档金额，用于展示/库存/统计）
+    actual_amount_fen: Mapped[int] = mapped_column(Integer, default=0)  # 实际打款金额（测试期固定额）；0=历史记录，按分配金额
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     wx_status: Mapped[str] = mapped_column(String(32), default="")
     mch_billno: Mapped[str] = mapped_column(String(64), default="")
@@ -99,8 +100,25 @@ class RedPacket(Base):
     package_info: Mapped[str] = mapped_column(Text, default="")
     err_msg: Mapped[str] = mapped_column(String(255), default="")
     created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+    # 解绑标记：解绑后记录保留（后台可见、库存不回退），但不再占用「一人一条」名额，用户可重新领取
+    unbound: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
-    __table_args__ = (UniqueConstraint("user_id", name="uq_redpack_user_once"),)
+    # 部分唯一索引：仅未解绑记录保证一人一条；解绑记录可多条共存
+    __table_args__ = (
+        Index("uq_redpack_user_once", "user_id", unique=True, postgresql_where=text("unbound = false")),
+    )
+
+
+class RedpackTier(Base):
+    """红包档位库存：4 档金额各自的上限 / 已发放 / 预占。
+    抽档按「可用 = 上限 - 已发放 - 预占」加权，用完的档位跳过，各档不互借。
+    """
+    __tablename__ = "redpack_tiers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    amount_fen: Mapped[int] = mapped_column(Integer)          # 1188 / 1288 / 1688 / 1888
+    limit_count: Mapped[int] = mapped_column(Integer)         # 100 / 200 / 300 / 400
+    issued_count: Mapped[int] = mapped_column(Integer, default=0)
+    reserved_count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class WxApiLog(Base):

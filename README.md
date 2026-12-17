@@ -1,20 +1,20 @@
-# 2027 HPE 新年线上活动（合成大西瓜 + 现金红包）
+# 2027 HPE 新年线上活动（好运合合乐 + 现金红包）
 
 结构照 health2026/hpe-fy26-challenge：docker-compose + postgres + backend(FastAPI) + frontend(Vite React TS)。
 
-## 端口（避开已有项目）
+## 端口
 
 | 服务 | 端口 | 说明 |
 |---|---|---|
 | frontend | 5300 | H5 活动页 `/hpe`，后台 `/admin` |
-| backend | 8130 | FastAPI，`/api/*` |
+| backend | 8700 | FastAPI，`/api/*` |
 | postgres | 5450 | hpe2027 库 |
 
 ## 功能现状
 
-- **后台** `/admin`（admin/admin123，登录后改密码）：用户管理（增删改+批量导入 xlsx/csv）、游戏成绩（排行榜/明细）、红包记录、改密码。
-- **H5** `/hpe`：姓名+手机号登录 → 合成大西瓜游戏（纯 Canvas 自写物理，零依赖）→ 排行榜（姓名脱敏）→ 领取红包（每人限 1 次）。
-- **红包模式**：`REDPACK_MODE=mock` 体验模式（不真实打款）；`real` 真实模式调微信商户现金红包 API。
+- **后台** `/admin`：首页（活动数据 + 一键日报）、用户管理（增删改 + 批量导入 xlsx/csv）、登录记录、游戏成绩（排行榜/明细）、红包记录、微信接口日志、活动时间配置、修改密码。
+- **H5** `/hpe`：EID/邮箱登录 → 好运合合乐游戏（8 级合成，得分 2/4/8/16/32/64/128）→ 排行榜 → 领取红包。
+- **红包模式**：`REDPACK_MODE=mock` 体验模式（不真实打款）；`real` 真实模式走微信**商家转账**（`REDPACK_PROVIDER=transfer`，红包样式，单笔 ≤200 元）。
 
 ## 启动
 
@@ -24,18 +24,24 @@ copy .env.example .env && docker compose up -d --build
 
 访问 `http://localhost:5300/hpe`（手机）和 `http://localhost:5300/admin`（后台）。
 
-## 红包 real 模式所需资料（对接时找客户要）
+## 正式环境发布（GHCR 镜像）
 
-1. 商户号 mch_id（HPE 公司的服务号商户）
-2. 商户 API 密钥（v2 32 位）
-3. 商户号绑定的 AppID（服务号 appid）
-4. 商户证书 `apiclient_cert.p12` → 放到项目 `cert/` 目录
-5. 服务器公网 IP（配置 REDPACK_CLIENT_IP，同时微信商户平台需加白）
+- 私有仓库推送 → GitHub Actions 自动构建 `hpe-2027-newyear-backend/frontend` 镜像推到 GHCR。
+- 服务器只放 `docker-compose.prod.yml` + `prod.env` + 证书，不上传源码。
+- 正式域名 `https://hehele.newedm.cn`，前端容器端口 `7012`，宝塔 nginx 反代到 `127.0.0.1:7012`。
+- 证书 `apiclient_cert.pem` + `apiclient_key.pem` 放服务器 `cert/` 目录（compose 挂载 `/app/cert`），**不进 git**。
 
-发放链路（对应客户 PDF）：后端调 `sendredpack` 打款 → 用户微信「服务通知」收到红包 → 点开封面 → 领取 → 入零钱。
+## 红包 real 模式所需资料
 
-> 注意：微信现金红包要求 HTTPS 域名回调/白名单，上线前需确认服务器域名与商户平台配置。
+1. 商户号 `REDPACK_MCH_ID`（当前 `1551393281`）
+2. 商户号绑定的 AppID（当前 `wx7069377a6ffe18e1`）与 AppSecret
+3. 商户 API 证书 `apiclient_cert.pem` + `apiclient_key.pem` → 项目 `cert/` 目录
+4. 微信支付 IP 白名单（服务器公网出口 IP）
+5. 商家转账场景 ID（当前 `1000`），运营账户充值
+6. 公众号网页授权域名（当前测试 `newyear.newedm.cn`，正式 `hehele.newedm.cn`），用于拿 openid
 
-## 微信授权（后续）
+发放链路：后端调微信商家转账 `/v3/fund-app/mch-transfer/transfer-bills` → 用户微信收到红包 → 领取 → 入零钱。
 
-当前 H5 登录是 姓名+手机号（名单后台导入）。微信授权版需要：服务号 appid/secret、网页授权域名配置；`users.openid` 字段已预留，授权后回填，红包 real 模式依赖 openid。
+## 微信授权
+
+H5 通过公众号网页授权拿 openid，后端用 code 换 openid 后发红包。需要服务号已完成微信认证并配置网页授权域名；回调地址 `test: http://newyear.newedm.cn/hpe` / `正式: https://hehele.newedm.cn/hpe`。

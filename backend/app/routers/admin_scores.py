@@ -90,6 +90,40 @@ def list_scores(
     }
 
 
+@router.post("/batch-delete")
+def batch_delete_scores(
+    body: dict,
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """批量删除选中的成绩明细。"""
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "请先勾选要删除的成绩")
+    try:
+        ids = [int(x) for x in ids]
+    except (TypeError, ValueError):
+        raise HTTPException(400, "ids 必须是整数数组")
+    rows = db.query(GameScore).filter(GameScore.id.in_(ids)).all()
+    for r in rows:
+        db.delete(r)
+    db.commit()
+    return {"ok": True, "deleted": len(rows)}
+
+
+@router.delete("/clear")
+def clear_scores(
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """一键清空全部成绩与排行榜。"""
+    rows = db.query(GameScore).all()
+    for r in rows:
+        db.delete(r)
+    db.commit()
+    return {"ok": True, "deleted": len(rows)}
+
+
 @router.delete("/{score_id}")
 def delete_score(
     score_id: int,

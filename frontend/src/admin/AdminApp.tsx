@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { makeApi, makeDownload } from '../shared/api'
 import './admin.css'
 
@@ -39,8 +39,10 @@ type ScoreRow = {
 
 type RedpackRow = {
   id: number; eid: string; email: string; roster_name: string; roster_region: string
-  nickname: string; name: string; amount_fen: number
-  status: string; mch_billno: string; err_msg: string; created_at: string
+  nickname: string; name: string; amount_fen: number; actual_amount_fen: number
+  status: string; status_cn: string; allocate_cn: string; receive_cn: string
+  mch_billno: string; err_msg: string
+  unbound: boolean; created_at: string
 }
 
 type LbRow = { rank: number; user_id: number; eid: string; email: string; roster_name: string; roster_region: string; name: string; best: number }
@@ -60,6 +62,7 @@ type WxLogRow = {
 
 // 左树形菜单定义（照 health2026 左右结构；每项对应 /admin 下一层路由，刷新不丢页面）
 const NAV: { to: string; label: string; icon: string; group: string; title: string; desc: string }[] = [
+  { to: '', label: '首页', icon: '🏠', group: '概览', title: '首页', desc: '活动数据概览与一键日报' },
   { to: 'users', label: '用户管理', icon: '👥', group: '活动管理', title: '用户管理', desc: '活动用户名单：新增、批量导入、停用启停' },
   { to: 'login-logs', label: '登录记录', icon: '📋', group: '活动管理', title: '登录记录', desc: 'H5 用户登录日志：时间、是否首次访问' },
   { to: 'scores', label: '游戏成绩', icon: '🎮', group: '活动管理', title: '游戏成绩', desc: '好运合合乐得分与排行榜' },
@@ -74,6 +77,7 @@ const NAV: { to: string; label: string; icon: string; group: string; title: stri
 export default function AdminApp() {
   const [username, setUsername] = useState(localStorage.getItem('hpe2027_admin_name') ?? '')
   const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
     const onLogout = () => setUsername('')
@@ -84,7 +88,8 @@ export default function AdminApp() {
   const onLogin = useCallback((name: string) => {
     localStorage.setItem('hpe2027_admin_name', name)
     setUsername(name)
-  }, [])
+    navigate('/admin', { replace: true })
+  }, [navigate])
 
   if (!username) return <LoginPage onLogin={onLogin} />
 
@@ -106,7 +111,7 @@ export default function AdminApp() {
             <div key={g}>
               <div className="adm-nav__group">{g}</div>
               {NAV.filter((n) => n.group === g).map((n) => (
-                <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'active' : '')}>
+                <NavLink key={n.to} to={n.to || '/admin'} end={n.to === ''} className={({ isActive }) => (isActive ? 'active' : '')}>
                   <span className="adm-nav__dot">{n.icon}</span>
                   {n.label}
                 </NavLink>
@@ -134,7 +139,7 @@ export default function AdminApp() {
             <p>{current.desc}</p>
           </div>
           <Routes>
-            <Route index element={<UsersPage />} />
+            <Route index element={<HomePage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="login-logs" element={<LoginLogsPage />} />
             <Route path="scores" element={<ScoresPage />} />
@@ -199,6 +204,42 @@ function LoginPage({ onLogin }: { onLogin: (name: string) => void }) {
 }
 
 /* ---------------- 分页（health2026 同款：首页/上一页/下一页/尾页/跳转） ---------------- */
+/* 通用勾选：批量删除 / 一键清空 */
+function useSelection() {
+  const [selected, setSelected] = useState<number[]>([])
+  const toggle = (id: number) => setSelected((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))
+  const togglePage = (ids: number[], checked: boolean) => setSelected((v) =>
+    checked ? [...new Set([...v, ...ids])] : v.filter((x) => !ids.includes(x)))
+  const clear = () => setSelected([])
+  return { selected, toggle, togglePage, clear }
+}
+
+function BatchBar({ selected, onDelete, onClear, label }: {
+  selected: number[]; onDelete: () => void; onClear: () => void; label: string
+}) {
+  return (
+    <div className="adm-filters">
+      <span style={{ fontSize: 13, color: 'var(--adm-ink-2)' }}>已选 {selected.length} 条</span>
+      <button className="adm-btn adm-btn--danger adm-btn--sm" disabled={!selected.length} onClick={onDelete}>批量删除</button>
+      <button className="adm-btn adm-btn--danger adm-btn--sm" onClick={onClear}>一键清空全部{label}</button>
+    </div>
+  )
+}
+
+async function runBatch(url: string, options: { method: 'POST' | 'DELETE'; body?: object }, confirmText: string): Promise<boolean> {
+  if (confirmText && !window.confirm(confirmText)) return false
+  try {
+    const d = await api<{ deleted: number; skipped?: number }>(url, options)
+    alert(`已删除 ${d.deleted} 条记录` + (d.skipped ? `，跳过 ${d.skipped} 条（请先在对应模块清理）` : ''))
+    return true
+  } catch (e) { alert(e instanceof Error ? e.message : '删除失败'); return false }
+}
+
+function confirmClear(label: string): boolean {
+  return window.confirm(`⚠️ 将清空全部${label}，此操作不可恢复。确认继续？`) &&
+    window.confirm('再次确认：真的要全部清空吗？')
+}
+
 function Pagination({ page, size, total, onChange }: {
   page: number; size: number; total: number; onChange: (p: number) => void
 }) {
@@ -245,6 +286,7 @@ function UsersPage() {
     name: '', phone: '', province: '', city: '', district: '', address: '',
   }
   const [form, setForm] = useState(emptyForm)
+  const sel = useSelection()
 
   const closeForm = () => { setFormOpen(false); setEditing(null); setForm(emptyForm); setFormErr('') }
 
@@ -281,13 +323,24 @@ function UsersPage() {
   }
 
   const remove = async (u: H5UserRow) => {
-    if (!confirm(`确认删除用户「${u.roster_name || u.name || u.eid}」？`)) return
+    if (!confirm(`确认删除用户「${u.roster_name || u.name || u.eid}」？只清用户本身，不动其它模块数据。`)) return
     try {
       await api(`/api/admin/users/${u.id}`, { method: 'DELETE' })
       load()
     } catch (e) {
       alert(e instanceof Error ? e.message : '删除失败')
     }
+  }
+
+  const batchDelete = async () => {
+    if (await runBatch('/api/admin/users/batch-delete', { method: 'POST', body: { ids: sel.selected } },
+      `确认删除选中的 ${sel.selected.length} 个用户？只清用户本身；已有成绩或红包记录的会跳过。`)) {
+      sel.clear(); load()
+    }
+  }
+  const clearAll = async () => {
+    if (!confirmClear('用户')) return
+    if (await runBatch('/api/admin/users/clear', { method: 'DELETE' }, '')) { sel.clear(); load() }
   }
 
   const toggleActive = async (u: H5UserRow) => {
@@ -340,6 +393,7 @@ function UsersPage() {
           + 新增用户
         </button>
       </div>
+      <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="用户" />
       {msg && <p className={msgOk ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{msg}</p>}
       {formOpen && (
         <div className="adm-mask" onMouseDown={(e) => e.target === e.currentTarget && closeForm()}>
@@ -405,11 +459,18 @@ function UsersPage() {
       <div className="adm-table-wrap">
         <table className="adm-table">
           <thead>
-            <tr><th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>手机号</th><th>省份</th><th>城市</th><th>区县</th><th>详细地址</th><th>openid</th><th>状态</th><th>最新登录</th><th>创建时间</th><th>操作</th></tr>
+            <tr>
+              <th style={{ width: 34 }}><input type="checkbox" aria-label="全选本页"
+                checked={list.length > 0 && sel.selected.length === list.length}
+                onChange={(e) => sel.togglePage(list.map((r) => r.id), e.target.checked)} /></th>
+              <th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>手机号</th><th>省份</th><th>城市</th><th>区县</th><th>详细地址</th><th>openid</th><th>状态</th><th>最新登录</th><th>创建时间</th><th>操作</th>
+            </tr>
           </thead>
           <tbody>
             {list.map((u) => (
               <tr key={u.id}>
+                <td><input type="checkbox" aria-label={`选择 ${u.eid}`} checked={sel.selected.includes(u.id)}
+                  onChange={() => sel.toggle(u.id)} /></td>
                 <td>{u.id}</td>
                 <td className="adm-mono">{u.eid}</td>
                 <td>{u.email}</td>
@@ -421,8 +482,8 @@ function UsersPage() {
                 <td>{u.province || '—'}</td>
                 <td>{u.city || '—'}</td>
                 <td>{u.district || '—'}</td>
-                <td style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={u.address}>{u.address || '—'}</td>
-                <td className="adm-mono" style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={u.openid}>{u.openid || '—'}</td>
+                <td style={{ maxWidth: 160 }}>{u.address || '—'}</td>
+                <td className="adm-mono" style={{ maxWidth: 160 }}>{u.openid || '—'}</td>
                 <td><span className={u.is_active ? 'adm-badge adm-badge--ok' : 'adm-badge adm-badge--muted'}>{u.is_active ? '启用' : '停用'}</span></td>
                 <td className="adm-mono">{u.last_login_at || '—'}</td>
                 <td>{u.created_at}</td>
@@ -442,7 +503,7 @@ function UsersPage() {
                 </td>
               </tr>
             ))}
-            {!list.length && <tr><td colSpan={17} className="adm-table__placeholder">暂无用户，先新增或批量导入名单</td></tr>}
+            {!list.length && <tr><td colSpan={18} className="adm-table__placeholder">暂无用户，先新增或批量导入名单</td></tr>}
           </tbody>
         </table>
       </div>
@@ -461,6 +522,7 @@ function LoginLogsPage() {
   const [firstFilter, setFirstFilter] = useState('')
   const [page, setPage] = useState(1)
   const [size] = useState(20)
+  const sel = useSelection()
 
   const load = useCallback(async () => {
     const p = new URLSearchParams({
@@ -474,6 +536,15 @@ function LoginLogsPage() {
   }, [keyword, dateFrom, dateTo, firstFilter, page, size])
 
   useEffect(() => { load() }, [load])
+
+  const batchDelete = async () => {
+    if (await runBatch('/api/admin/login-logs/batch-delete', { method: 'POST', body: { ids: sel.selected } },
+      `确认删除选中的 ${sel.selected.length} 条登录记录？`)) { sel.clear(); load() }
+  }
+  const clearAll = async () => {
+    if (!confirmClear('登录记录')) return
+    if (await runBatch('/api/admin/login-logs/clear', { method: 'DELETE' }, '')) { sel.clear(); load() }
+  }
 
   return (
     <section>
@@ -497,14 +568,22 @@ function LoginLogsPage() {
           catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
         }}>导出</button>
       </div>
+      <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="登录记录" />
       <div className="adm-table-wrap">
         <table className="adm-table">
           <thead>
-            <tr><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>手机号</th><th>登录时间</th><th>是否首次访问</th></tr>
+            <tr>
+              <th style={{ width: 34 }}><input type="checkbox" aria-label="全选本页"
+                checked={list.length > 0 && sel.selected.length === list.length}
+                onChange={(e) => sel.togglePage(list.map((r) => r.id), e.target.checked)} /></th>
+              <th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>手机号</th><th>登录时间</th><th>是否首次访问</th>
+            </tr>
           </thead>
           <tbody>
             {list.map((r) => (
               <tr key={r.id}>
+                <td><input type="checkbox" aria-label={`选择记录 ${r.id}`} checked={sel.selected.includes(r.id)}
+                  onChange={() => sel.toggle(r.id)} /></td>
                 <td className="adm-mono">{r.eid}</td>
                 <td>{r.email}</td>
                 <td>{r.roster_name || '—'}</td>
@@ -516,7 +595,7 @@ function LoginLogsPage() {
                 <td><span className={r.is_first ? 'adm-badge adm-badge--ok' : 'adm-badge adm-badge--muted'}>{r.is_first ? '首次' : '非首次'}</span></td>
               </tr>
             ))}
-            {!list.length && <tr><td colSpan={9} className="adm-table__placeholder">暂无登录记录</td></tr>}
+            {!list.length && <tr><td colSpan={10} className="adm-table__placeholder">暂无登录记录</td></tr>}
           </tbody>
         </table>
       </div>
@@ -603,6 +682,17 @@ function WxLogsPage() {
   )
 }
 
+/* ---------------- 首页：活动数据 + 一键日报 ---------------- */
+function HomePage() {
+  return (
+    <>
+      <StatsPage />
+      <div style={{ height: 24 }} />
+      <DailyPage />
+    </>
+  )
+}
+
 /* ---------------- 游戏成绩 ---------------- */
 /* ---------------- 活动数据 ---------------- */
 function StatsPage() {
@@ -680,6 +770,7 @@ function ScoresPage() {
   const [list, setList] = useState<ScoreRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
+  const sel = useSelection()
 
   const loadLb = useCallback(async () => {
     const data = await api<{ list: LbRow[] }>('/api/admin/scores/leaderboard?limit=50')
@@ -693,6 +784,15 @@ function ScoresPage() {
 
   useEffect(() => { if (tab === 'lb') loadLb(); else loadList() }, [tab, loadLb, loadList])
 
+  const batchDelete = async () => {
+    if (await runBatch('/api/admin/scores/batch-delete', { method: 'POST', body: { ids: sel.selected } },
+      `确认删除选中的 ${sel.selected.length} 条成绩？排行榜会同步更新。`)) { sel.clear(); loadList(); loadLb() }
+  }
+  const clearAll = async () => {
+    if (!confirmClear('游戏成绩与排行榜')) return
+    if (await runBatch('/api/admin/scores/clear', { method: 'DELETE' }, '')) { sel.clear(); loadList(); loadLb() }
+  }
+
   const removeScore = async (r: ScoreRow) => {
     if (!confirm(`确认删除「${r.eid}」的这条成绩（得分 ${r.score}）？`)) return
     try {
@@ -705,14 +805,15 @@ function ScoresPage() {
     <section>
       <div className="adm-filters">
         <div className="adm-tabs">
-          <button className={tab === 'lb' ? 'on' : ''} onClick={() => setTab('lb')}>排行榜</button>
-          <button className={tab === 'list' ? 'on' : ''} onClick={() => setTab('list')}>成绩明细</button>
+          <button className={tab === 'lb' ? 'on' : ''} onClick={() => { sel.clear(); setTab('lb') }}>排行榜</button>
+          <button className={tab === 'list' ? 'on' : ''} onClick={() => { sel.clear(); setTab('list') }}>成绩明细</button>
         </div>
         <button className="adm-btn adm-btn--ghost" onClick={async () => {
           try { await download(`/api/admin/scores/export?type=${tab}`, tab === 'lb' ? '游戏排行榜.csv' : '成绩明细.csv') }
           catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
         }}>导出</button>
       </div>
+      <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="游戏成绩" />
       {tab === 'lb' && (
         <div className="adm-table-wrap">
           <table className="adm-table">
@@ -735,10 +836,19 @@ function ScoresPage() {
         <>
           <div className="adm-table-wrap">
             <table className="adm-table">
-              <thead><tr><th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>得分</th><th>时间</th><th>操作</th></tr></thead>
+              <thead>
+                <tr>
+                  <th style={{ width: 34 }}><input type="checkbox" aria-label="全选本页"
+                    checked={list.length > 0 && sel.selected.length === list.length}
+                    onChange={(e) => sel.togglePage(list.map((r) => r.id), e.target.checked)} /></th>
+                  <th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>得分</th><th>时间</th><th>操作</th>
+                </tr>
+              </thead>
               <tbody>
                 {list.map((r) => (
                   <tr key={r.id}>
+                    <td><input type="checkbox" aria-label={`选择成绩 ${r.id}`} checked={sel.selected.includes(r.id)}
+                      onChange={() => sel.toggle(r.id)} /></td>
                     <td>{r.id}</td><td className="adm-mono">{r.eid}</td><td>{r.email}</td>
                     <td>{r.roster_name || '—'}</td><td>{r.roster_region || '—'}</td>
                     <td>{r.nickname || '—'}</td><td>{r.name || '—'}</td>
@@ -746,7 +856,7 @@ function ScoresPage() {
                     <td><button className="adm-link adm-link--danger" onClick={() => removeScore(r)}>删除</button></td>
                   </tr>
                 ))}
-                {!list.length && <tr><td colSpan={10} className="adm-table__placeholder">暂无成绩</td></tr>}
+                {!list.length && <tr><td colSpan={11} className="adm-table__placeholder">暂无成绩</td></tr>}
               </tbody>
             </table>
           </div>
@@ -758,72 +868,289 @@ function ScoresPage() {
 }
 
 /* ---------------- 红包记录 ---------------- */
+type RedpackStats = {
+  claimed_count: number
+  claimed_amount_fen: number
+  issued_count: number
+  received_count: number
+  failed_count: number
+  tiers: { amount_fen: number; limit_count: number; issued_count: number; reserved_count: number; available: number }[]
+}
+type TierRow = { id: number; amount_fen: number; limit_count: number; issued_count: number; reserved_count: number; available: number }
+
 function RedpacketsPage() {
   const [list, setList] = useState<RedpackRow[]>([])
   const [total, setTotal] = useState(0)
   const [mode, setMode] = useState('')
   const [page, setPage] = useState(1)
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [allocateStatus, setAllocateStatus] = useState('')
+  const [receiveStatus, setReceiveStatus] = useState('')
+  const [amountMin, setAmountMin] = useState('')
+  const [amountMax, setAmountMax] = useState('')
+  const [actualMin, setActualMin] = useState('')
+  const [actualMax, setActualMax] = useState('')
+  const sel = useSelection()
 
   const [providerCn, setProviderCn] = useState('')
+  const [stats, setStats] = useState<RedpackStats | null>(null)
+  const [tiers, setTiers] = useState<TierRow[]>([])
+  const [amountInputs, setAmountInputs] = useState<Record<number, string>>({})
+  const [tierMsg, setTierMsg] = useState('')
+  const [tierBusy, setTierBusy] = useState(false)
+
   const load = useCallback(async () => {
     // 先同步微信侧真实领取状态（只查非终态记录），失败不阻塞列表展示
     try { await api<{ ok: boolean }>('/api/admin/redpackets/refresh', { method: 'POST' }) }
     catch { /* 查询失败时列表按本地状态显示 */ }
-    const data = await api<{ total: number; mode: string; provider_cn: string; list: RedpackRow[] }>(
-      `/api/admin/redpackets?page=${page}&size=50`)
+    const q = new URLSearchParams({
+      page: String(page), size: '50', date_from: dateFrom, date_to: dateTo,
+      allocate_status: allocateStatus, receive_status: receiveStatus,
+      amount_min: amountMin, amount_max: amountMax,
+      actual_min: actualMin, actual_max: actualMax,
+    })
+    const data = await api<{
+      total: number; mode: string; provider_cn: string; stats: RedpackStats; list: RedpackRow[]
+    }>(`/api/admin/redpackets?${q.toString()}`)
     setList(data.list); setTotal(data.total); setMode(data.mode); setProviderCn(data.provider_cn)
-  }, [page])
+    if (data.stats) setStats(data.stats)
+    const td = await api<{ tiers: TierRow[] }>('/api/admin/redpackets/tiers')
+    setTiers(td.tiers)
+    const amt: Record<number, string> = {}
+    td.tiers.forEach((t) => { amt[t.id] = (t.amount_fen / 100).toFixed(2) })
+    setAmountInputs(amt)
+  }, [page, dateFrom, dateTo, allocateStatus, receiveStatus, amountMin, amountMax, actualMin, actualMax])
 
   useEffect(() => { load() }, [load])
 
-  const statusBadge = (s: string) => {
-    if (s === 'received') return <span className="adm-badge adm-badge--ok">已领取</span>
-    if (s === 'succeeded') return <span className="adm-badge adm-badge--warn">已发放(待领取)</span>
-    if (s === 'pending') return <span className="adm-badge adm-badge--warn">发放处理中</span>
-    if (s === 'refunded') return <span className="adm-badge adm-badge--muted">已退回</span>
-    if (s === 'failed') return <span className="adm-badge adm-badge--err">发放失败</span>
-    return <span className="adm-badge adm-badge--muted">{s}</span>
+  const saveTiers = async () => {
+    setTierBusy(true); setTierMsg('')
+    const payload = tiers.map((t) => ({
+      id: t.id,
+      amount_fen: Math.round(parseFloat(amountInputs[t.id] || '0') * 100),
+      limit_count: t.limit_count,
+    }))
+    try {
+      await api('/api/admin/redpackets/tiers', { method: 'PUT', body: { tiers: payload } })
+      setTierMsg('保存成功，H5 端抽档立即按新配置生效')
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '保存失败') }
+    finally { setTierBusy(false) }
+  }
+
+  const statusBadge = (r: RedpackRow) => {
+    let badge: React.ReactNode
+    if (r.status === 'received') badge = <span className="adm-badge adm-badge--ok">已领取</span>
+    else if (r.status === 'succeeded') badge = <span className="adm-badge adm-badge--warn">已发放(待领取)</span>
+    else if (r.status === 'pending') badge = <span className="adm-badge adm-badge--warn">发放处理中</span>
+    else if (r.status === 'refunded') badge = <span className="adm-badge adm-badge--muted">已退回</span>
+    else if (r.status === 'failed') badge = <span className="adm-badge adm-badge--err">发放失败</span>
+    else badge = <span className="adm-badge adm-badge--muted">{r.status_cn || r.status}</span>
+    return <>{badge}{r.unbound && <span className="adm-badge adm-badge--muted" style={{ marginLeft: 4 }}>已解绑</span>}</>
   }
 
   const removeRedpack = async (r: RedpackRow) => {
-    if (!confirm(`确认删除「${r.eid}」的这条红包记录？删除后该用户可重新领取。`)) return
+    if (!confirm(`确认删除「${r.eid}」的这条红包记录？删除后该用户可重新领取，档位库存同步回退。`)) return
     try {
       await api(`/api/admin/redpackets/${r.id}`, { method: 'DELETE' })
       await load()
     } catch (e) { alert(e instanceof Error ? e.message : '删除失败') }
   }
 
+  const unbindRedpack = async (r: RedpackRow) => {
+    if (!confirm(`确认解绑「${r.eid}」的这条红包记录？\n解绑后记录与金额保留（库存不退），该用户可重新领取红包。`)) return
+    try {
+      const d = await api<{ msg?: string }>(`/api/admin/redpackets/${r.id}/unbind`, { method: 'POST' })
+      if (d.msg) alert(d.msg)
+      await load()
+    } catch (e) { alert(e instanceof Error ? e.message : '解绑失败') }
+  }
+
+  const batchDelete = async () => {
+    if (await runBatch('/api/admin/redpackets/batch-delete', { method: 'POST', body: { ids: sel.selected } },
+      `确认删除选中的 ${sel.selected.length} 条红包记录？对应档位库存会回退。`)) { sel.clear(); load() }
+  }
+  const clearAll = async () => {
+    if (!confirmClear('红包记录')) return
+    if (await runBatch('/api/admin/redpackets/clear', { method: 'DELETE' }, '')) { sel.clear(); load() }
+  }
+
+  const limitTotal = tiers.reduce((s, t) => s + t.limit_count, 0)
+  const issuedTotal = tiers.reduce((s, t) => s + t.issued_count, 0)
+  const availableTotal = tiers.reduce((s, t) => s + t.available, 0)
+
   return (
     <section>
-      <div className="adm-filters">
-        <span className="adm-alert" style={{ marginBottom: 0 }}>
-          当前支付方式：{providerCn}　模式：{mode === 'mock' ? 'mock（体验，不打款）' : 'real（真实打款）'}
-        </span>
-        <button className="adm-btn adm-btn--ghost" onClick={async () => {
-          try { await download('/api/admin/redpackets/export', '红包发放记录.csv') }
-          catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
-        }}>导出</button>
+      {stats && (
+        <>
+          <h3 className="adm-subtitle">红包领取统计</h3>
+          <p className="adm-hint">实物奖与红包可兼得，统计为全部领取结果，不受下方列表分页影响。</p>
+          <div className="adm-stats-cards">
+            <div className="adm-stat-card">
+              <span className="adm-stat-card__label">已领取人数</span>
+              <b className="adm-stat-card__value">{stats.claimed_count}</b>
+              <span className="adm-stat-card__tip">有红包记录即已领取</span>
+            </div>
+            <div className="adm-stat-card">
+              <span className="adm-stat-card__label">已领取金额</span>
+              <b className="adm-stat-card__value">¥{(stats.claimed_amount_fen / 100).toFixed(2)}</b>
+              <span className="adm-stat-card__tip">全部记录金额合计</span>
+            </div>
+            <div className="adm-stat-card">
+              <span className="adm-stat-card__label">红包总名额 / 已发 / 剩余</span>
+              <b className="adm-stat-card__value">{limitTotal}</b>
+              <span className="adm-stat-card__tip">已发 {issuedTotal} · 剩余 {availableTotal}</span>
+            </div>
+            <div className="adm-stat-card">
+              <span className="adm-stat-card__label">发放失败</span>
+              <b className="adm-stat-card__value">{stats.failed_count}</b>
+              <span className="adm-stat-card__tip">到账确认 {stats.received_count} 人</span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 各档领取明细 与 红包档位配置：左右并排一层 */}
+      <div className="adm-rp-two-col">
+      <div className="adm-card">
+        <h3 style={{ marginBottom: 6 }}>各档领取明细</h3>
+        <div className="adm-table-wrap adm-mini-table">
+          <table className="adm-table">
+            <thead><tr><th>档位金额</th><th>上限</th><th>已发放</th><th>预占</th><th>剩余</th></tr></thead>
+            <tbody>
+              {(stats?.tiers || []).map((t) => (
+                <tr key={t.amount_fen}>
+                  <td className="adm-score-cell">¥{(t.amount_fen / 100).toFixed(2)}</td>
+                  <td>{t.limit_count}</td><td>{t.issued_count}</td><td>{t.reserved_count}</td><td>{t.available}</td>
+                </tr>
+              ))}
+              {!(stats?.tiers || []).length && <tr><td colSpan={5} className="adm-table__placeholder">暂无档位</td></tr>}
+            </tbody>
+          </table>
+        </div>
       </div>
+
+      <div className="adm-card adm-config-card">
+        <div className="adm-config-head">
+          <h3 style={{ marginBottom: 0 }}>红包档位配置</h3>
+          <button className="adm-btn" onClick={saveTiers} disabled={tierBusy}>{tierBusy ? '保存中…' : '保存档位配置'}</button>
+        </div>
+        {tierMsg && <p className={tierMsg.startsWith('保存成功') ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{tierMsg}</p>}
+        <p className="adm-config-desc">
+          设置每档金额（元）与发放数量上限；H5 按剩余数量加权抽取，保存后立即生效。上限不能小于已发放+预占。
+        </p>
+        <div className="adm-form-grid">
+          {tiers.map((t, i) => (
+            <div key={t.id} className="adm-field">
+              <span className="adm-field__label">第 {i + 1} 档</span>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input type="number" min="0.01" step="0.01" className="adm-input" aria-label="金额"
+                  value={amountInputs[t.id] ?? (t.amount_fen / 100).toFixed(2)}
+                  onChange={(e) => setAmountInputs((v) => ({ ...v, [t.id]: e.target.value }))} />
+                <span>元</span>
+                <input type="number" min={t.issued_count + t.reserved_count} step="1" className="adm-input" aria-label="数量上限"
+                  value={t.limit_count}
+                  onChange={(e) => setTiers((v) => v.map((x) => x.id === t.id
+                    ? { ...x, limit_count: parseInt(e.target.value || '0', 10) || 0 } : x))} />
+                <span>个</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      </div>{/* /adm-rp-two-col */}
+
+      {/* 查询筛选：横排，控件统一 130px，直接放在列表上方 */}
+      <div className="adm-rp-filters">
+        <div className="adm-rp-filter-row">
+          <div className="adm-rp-filter-item">
+            <span className="adm-rp-filter-label">时间</span>
+            <input className="adm-input adm-rp-ctl" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} aria-label="开始日期" />
+            <span>至</span>
+            <input className="adm-input adm-rp-ctl" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1) }} aria-label="结束日期" />
+          </div>
+          <div className="adm-rp-filter-item">
+            <span className="adm-rp-filter-label">分配状态</span>
+            <select className="adm-input adm-rp-ctl" value={allocateStatus} onChange={(e) => { setAllocateStatus(e.target.value); setPage(1) }}>
+              <option value="">全部</option>
+              <option value="allocated">已分配</option>
+              <option value="unallocated">未分配（已解绑）</option>
+            </select>
+          </div>
+          <div className="adm-rp-filter-item">
+            <span className="adm-rp-filter-label">领取状态</span>
+            <select className="adm-input adm-rp-ctl" value={receiveStatus} onChange={(e) => { setReceiveStatus(e.target.value); setPage(1) }}>
+              <option value="">全部</option>
+              <option value="received">已领取</option>
+              <option value="unreceived">未领取</option>
+            </select>
+          </div>
+          <div className="adm-rp-filter-item">
+            <span className="adm-rp-filter-label">分配金额</span>
+            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最小" value={amountMin} onChange={(e) => { setAmountMin(e.target.value); setPage(1) }} />
+            <span>至</span>
+            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最大" value={amountMax} onChange={(e) => { setAmountMax(e.target.value); setPage(1) }} />
+          </div>
+          <div className="adm-rp-filter-item">
+            <span className="adm-rp-filter-label">实际金额</span>
+            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最小" value={actualMin} onChange={(e) => { setActualMin(e.target.value); setPage(1) }} />
+            <span>至</span>
+            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最大" value={actualMax} onChange={(e) => { setActualMax(e.target.value); setPage(1) }} />
+          </div>
+          <button className="adm-btn adm-btn--ghost" onClick={() => {
+            setDateFrom(''); setDateTo(''); setAllocateStatus(''); setReceiveStatus('')
+            setAmountMin(''); setAmountMax(''); setActualMin(''); setActualMax(''); setPage(1)
+          }}>清除筛选</button>
+          <button className="adm-btn adm-btn--ghost" onClick={async () => {
+            const q = new URLSearchParams({
+              date_from: dateFrom, date_to: dateTo, allocate_status: allocateStatus, receive_status: receiveStatus,
+              amount_min: amountMin, amount_max: amountMax, actual_min: actualMin, actual_max: actualMax,
+            })
+            try { await download(`/api/admin/redpackets/export?${q.toString()}`, '红包发放记录.csv') }
+            catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
+          }}>导出</button>
+        </div>
+        <p className="adm-rp-filter-note">
+          当前支付方式：{providerCn}　模式：{mode === 'mock' ? 'mock（体验，不打款）' : 'real（真实打款）'}
+          　实际金额：真实打款额，历史记录按分配金额显示。
+        </p>
+      </div>
+      <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="红包记录" />
       <div className="adm-table-wrap">
         <table className="adm-table">
           <thead>
-            <tr><th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>金额</th><th>状态</th><th>商户单号</th><th>失败原因</th><th>时间</th><th>操作</th></tr>
+            <tr>
+              <th style={{ width: 34 }}><input type="checkbox" aria-label="全选本页"
+                checked={list.length > 0 && sel.selected.length === list.length}
+                onChange={(e) => sel.togglePage(list.map((r) => r.id), e.target.checked)} /></th>
+              <th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th>
+              <th>分配金额</th><th>实际打款</th><th>分配状态</th><th>领取状态</th><th>状态</th><th>商户单号</th><th>失败原因</th><th>时间</th><th>操作</th>
+            </tr>
           </thead>
           <tbody>
             {list.map((r) => (
               <tr key={r.id}>
+                <td><input type="checkbox" aria-label={`选择红包记录 ${r.id}`} checked={sel.selected.includes(r.id)}
+                  onChange={() => sel.toggle(r.id)} /></td>
                 <td>{r.id}</td><td className="adm-mono">{r.eid}</td><td>{r.email}</td>
                 <td>{r.roster_name || '—'}</td><td>{r.roster_region || '—'}</td>
                 <td>{r.nickname || '—'}</td><td>{r.name || '—'}</td>
                 <td className="adm-score-cell">¥{(r.amount_fen / 100).toFixed(2)}</td>
-                <td>{statusBadge(r.status)}</td>
+                <td className="adm-score-cell">¥{(r.actual_amount_fen / 100).toFixed(2)}</td>
+                <td><span className={`adm-badge ${r.allocate_cn === '已分配' ? 'adm-badge--ok' : 'adm-badge--muted'}`}>{r.allocate_cn}</span></td>
+                <td><span className={`adm-badge ${r.receive_cn === '已领取' ? 'adm-badge--ok' : 'adm-badge--warn'}`}>{r.receive_cn}</span></td>
+                <td>{statusBadge(r)}</td>
                 <td className="adm-mono">{r.mch_billno}</td>
                 <td style={{ color: '#b52a2a', maxWidth: 220, wordBreak: 'break-all' }}>{r.err_msg}</td>
                 <td>{r.created_at}</td>
-                <td><button className="adm-link adm-link--danger" onClick={() => removeRedpack(r)}>删除</button></td>
+                <td>
+                  {!r.unbound && <button className="adm-link" onClick={() => unbindRedpack(r)}>解绑</button>}
+                  <button className="adm-link adm-link--danger" onClick={() => removeRedpack(r)}>删除</button>
+                </td>
               </tr>
             ))}
-            {!list.length && <tr><td colSpan={13} className="adm-table__placeholder">暂无发放记录</td></tr>}
+            {!list.length && <tr><td colSpan={17} className="adm-table__placeholder">暂无发放记录</td></tr>}
           </tbody>
         </table>
       </div>

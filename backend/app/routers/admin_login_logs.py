@@ -99,3 +99,37 @@ def export_login_logs(
             for log, u in rows
         ],
     )
+
+
+@router.post("/login-logs/batch-delete")
+def batch_delete_login_logs(
+    body: dict,
+    _: AdminUser = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """批量删除选中的登录记录。"""
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "请先勾选要删除的记录")
+    try:
+        ids = [int(x) for x in ids]
+    except (TypeError, ValueError):
+        raise HTTPException(400, "ids 必须是整数数组")
+    rows = db.query(LoginLog).filter(LoginLog.id.in_(ids)).all()
+    for r in rows:
+        db.delete(r)
+    db.commit()
+    return {"ok": True, "deleted": len(rows)}
+
+
+@router.delete("/login-logs/clear")
+def clear_login_logs(
+    _: AdminUser = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """一键清空全部登录记录。"""
+    rows = db.query(LoginLog).all()
+    for r in rows:
+        db.delete(r)
+    db.commit()
+    return {"ok": True, "deleted": len(rows)}

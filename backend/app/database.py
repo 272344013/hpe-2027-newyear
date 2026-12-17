@@ -38,6 +38,13 @@ _SCHEMA_PATCHES = (
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS roster_name VARCHAR(50) DEFAULT ''",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS roster_region VARCHAR(100) DEFAULT ''",
     "ALTER TABLE game_scores ADD COLUMN IF NOT EXISTS first_reached_at TIMESTAMP NULL",
+    # v0.9：红包解绑——保留记录但解除「一人一条」占用，用户可重新领取
+    "ALTER TABLE red_packets ADD COLUMN IF NOT EXISTS unbound BOOLEAN DEFAULT FALSE",
+    # 先删旧的全量唯一约束，再建「仅未解绑」部分唯一索引（同名，避免重复）
+    "ALTER TABLE red_packets DROP CONSTRAINT IF EXISTS uq_redpack_user_once",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_redpack_user_once ON red_packets(user_id) WHERE unbound = FALSE",
+    # v0.10：实际打款金额（0=历史记录，展示时回退为分配金额）
+    "ALTER TABLE red_packets ADD COLUMN IF NOT EXISTS actual_amount_fen INTEGER DEFAULT 0",
 )
 
 
@@ -45,6 +52,25 @@ def ensure_schema() -> None:
     with engine.begin() as conn:
         for sql in _SCHEMA_PATCHES:
             conn.execute(text(sql))
+
+
+def seed_redpack_tiers() -> None:
+    """初始化红包 4 档库存（只插入缺失的档位，不动已有计数）。
+    金额单位：分。11.88 / 12.88 / 16.88 / 18.88 元；上限 100/200/300/400。
+    """
+    defaults = (
+        (1188, 100),
+        (1288, 200),
+        (1688, 300),
+        (1888, 400),
+    )
+    with engine.begin() as conn:
+        for amount_fen, limit_count in defaults:
+            conn.execute(text(
+                "INSERT INTO redpack_tiers (amount_fen, limit_count, issued_count, reserved_count) "
+                "SELECT :a, :l, 0, 0 "
+                "WHERE NOT EXISTS (SELECT 1 FROM redpack_tiers WHERE amount_fen = :a)"
+            ), {"a": amount_fen, "l": limit_count})
 
 
 def get_db():

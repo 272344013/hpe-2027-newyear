@@ -1,0 +1,1324 @@
+/* 2027 HPE New Year · 好运合合乐 —— 第二批外围页面（单页应用）
+   ---------------------------------------------------------------------------
+   一个 HTML 承载 12 个状态，用 hash 直接定位：
+     #01 加载   #02 员工登录   #03 活动总首页   #04 收件信息   #05 地区选择
+     #06 填写须知  #07 红包领取  #08 发放结果  #08A 首次金额弹窗
+     #10A 玩法与积分  #10B 排名与奖励  #11 领取规则  #12 活动截止首页
+   05 / 06 / 08A / 11 是页内弹层状态，底页分别是 04 / 08 / 07 或 08。
+   坐标写在 css/b2.css，本文件只做路由、状态与校验。
+   ------------------------------------------------------------------------- */
+(function (window, document) {
+  'use strict';
+
+  var B2 = window.B2 = window.B2 || {};
+
+  var KEY_USER = 'hpe2027.b2.user';
+  var KEY_ADDR = 'hpe2027.b2.addr';
+  var KEY_PACKET = 'hpe2027.b2.packet';
+  var KEY_BOUND = 'hpe2027.b2.bound';
+  var KEY_MUTED = 'hpe2027.b2.muted';
+  var TOKEN_KEY = 'hpe2027_h5_token';
+  var H5_ORIGIN = window.location.origin;
+
+  /* 活动时间：全部来自后端 /api/h5/game/status，不再写死 */
+  var T = {
+    start: 0, end: 0, packetStart: 0, packetEnd: 0
+  };
+  /* 后端下发的可展示时间文本（规则页用） */
+  var TIME_TEXT = {
+    activity: '', game: '', redpack: '',
+    activity_start: '', activity_end: '', redpack_start: '', redpack_end: ''
+  };
+  var PHASE = { activity: 'ongoing', game: 'ongoing', redpack: 'before' };
+  var RULES = null;
+  var NICK_MAX = 16;
+
+  /* ---------------------------- 后端接口 ---------------------------- */
+  function api(path, opts) {
+    var headers = { 'Content-Type': 'application/json' };
+    var token = window.localStorage.getItem(TOKEN_KEY);
+    if (token) headers.Authorization = 'Bearer ' + token;
+    return fetch(path, {
+      method: opts && opts.method ? opts.method : 'GET',
+      headers: headers,
+      body: opts && opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (d) {
+        if (r.status === 401) {
+          window.localStorage.removeItem(TOKEN_KEY);
+          tellParent('hpe2027:auth-expired');
+          throw new Error('登录已过期');
+        }
+        if (!r.ok) throw new Error((d && d.detail) || ('请求失败(' + r.status + ')'));
+        return d;
+      });
+    });
+  }
+  function tellParent(type, payload) {
+    if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
+  }
+  /* 后端时间字符串 "2026-12-31 12:00:00" -> 毫秒（按北京时间） */
+  function parseServerTime(s) {
+    if (!s) return 0;
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+    if (!m) return 0;
+    return Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + '+08:00');
+  }
+  function fmtCN(s) {
+    if (!s) return '待公布';
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s);
+    return m ? (m[1] + '年' + (+m[2]) + '月' + (+m[3]) + '日 ' + m[4] + ':' + m[5]) : s;
+  }
+
+  /* 状态表：page 为空时按来源决定底页（11） */
+  var SCREENS = {
+    '01': { page: '01' },
+    '02': { page: '02' },
+    '03': { page: '03', guard: true },
+    '04': { page: '04', guard: true },
+    '05': { page: '04', guard: true, sheet: 'b2SheetArea' },
+    '06': { page: '04', guard: true, sheet: 'b2SheetNotice' },
+    '07': { page: '07', guard: true },
+    '08': { page: '08', guard: true },
+    '08A': { page: '08', guard: true, sheet: 'b2SheetAmount' },
+    '10A': { page: '10', guard: true },
+    '10B': { page: '10', guard: true },
+    '11': { page: null, guard: true, sheet: 'b2SheetRule' },
+    '12': { page: '12', guard: true }
+  };
+
+  /* ------------------------------ 基础工具 ------------------------------ */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  }
+  function on(el, type, fn) { if (el) el.addEventListener(type, fn, false); }
+  function pageEl(name) {
+    return $('.b2-page[data-screen="' + name + '"]');
+  }
+
+  function read(key, fallback) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch (e) { return fallback; }
+  }
+  function write(key, val) {
+    try { window.localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* 隐私模式忽略 */ }
+  }
+
+  B2.user = function () { return read(KEY_USER, null); };
+  B2.setUser = function (u) { write(KEY_USER, u); };
+  B2.address = function () { return read(KEY_ADDR, null); };
+  B2.setAddress = function (a) { write(KEY_ADDR, a); };
+  B2.packet = function () { return read(KEY_PACKET, null); };
+  B2.setPacket = function (p) { write(KEY_PACKET, p); };
+  /* 两个维度：allocated=已分配（金额已定、库存已占）；received=已领取（转账已受理） */
+  B2.allocated = function () { var p = B2.packet(); return !!(p && p.allocated); };
+  B2.received = function () { var p = B2.packet(); return !!(p && p.received); };
+  B2.claimed = function () { return B2.received(); };  /* 页面「已领取」按钮口径=received */
+
+  /* 时间状态全部来自后端 status；未加载前按"进行中"处理，避免误判截止 */
+  B2.ended = function () { return PHASE.game === 'ended'; };
+  B2.activityEnded = function () { return PHASE.activity === 'ended'; };
+  B2.inPacketWindow = function () { return PHASE.redpack === 'ongoing'; };
+  B2.money = function (v) {
+    var n = parseFloat(v);
+    return isNaN(n) ? '0.00' : n.toFixed(2);
+  };
+
+  /* 启动就绪门闩：后端状态拉取完成后放行加载页跳转 */
+  B2.bootReady = false;
+  var readyQueue = [];
+  B2.whenReady = function (fn) {
+    if (B2.bootReady) fn();
+    else readyQueue.push(fn);
+  };
+  function markReady() {
+    B2.bootReady = true;
+    var q = readyQueue.slice();
+    readyQueue.length = 0;
+    q.forEach(function (fn) { try { fn(); } catch (e) {} });
+  }
+
+  /* 拉取后端状态：时间、阶段、规则文案 */
+  function loadStatus() {
+    return api('/api/h5/game/status').then(function (d) {
+      PHASE.activity = d.activity;
+      PHASE.game = d.game;
+      PHASE.redpack = d.redpack;
+      var t = d.times || {};
+      TIME_TEXT.activity_start = t.activity_start;
+      TIME_TEXT.activity_end = t.activity_end;
+      TIME_TEXT.redpack_start = t.redpack_start;
+      TIME_TEXT.redpack_end = t.redpack_end;
+      TIME_TEXT.activity = fmtCN(t.activity_start) + ' — ' + fmtCN(t.activity_end);
+      TIME_TEXT.game = fmtCN(t.game_start) + ' — ' + fmtCN(t.game_end);
+      TIME_TEXT.redpack = fmtCN(t.redpack_start) + ' — ' + fmtCN(t.redpack_end);
+      T.start = parseServerTime(t.activity_start);
+      T.end = parseServerTime(t.activity_end);
+      T.packetStart = parseServerTime(t.redpack_start);
+      T.packetEnd = parseServerTime(t.redpack_end);
+      fillTimes();
+    }).catch(function () {});
+  }
+  function loadRules() {
+    return api('/api/h5/rules').then(function (d) { RULES = d; fillTimes(); }).catch(function () {});
+  }
+  /* 把后端时间写进规则页/红包规则里所有 data-time 占位 */
+  function fillTimes() {
+    var map = {
+      activity: TIME_TEXT.activity, game: TIME_TEXT.game, redpack: TIME_TEXT.redpack,
+      activity_start: fmtCN(TIME_TEXT.activity_start), activity_end: fmtCN(TIME_TEXT.activity_end),
+      redpack_start: fmtCN(TIME_TEXT.redpack_start), redpack_end: fmtCN(TIME_TEXT.redpack_end)
+    };
+    $$('[data-time]').forEach(function (el) {
+      var k = el.getAttribute('data-time');
+      if (map[k] !== undefined) el.textContent = map[k];
+    });
+  }
+  B2.loadStatus = loadStatus;
+
+  /* ------------------------------ 轻提示 ------------------------------ */
+  B2.toast = function (msg) {
+    var el = $('#b2Toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-show');
+    window.clearTimeout(B2.toast.timer);
+    B2.toast.timer = window.setTimeout(function () {
+      el.classList.remove('is-show');
+    }, 1700);
+  };
+  function hideToast() {
+    var el = $('#b2Toast');
+    if (el) el.classList.remove('is-show');
+  }
+
+  /* ------------------------------ 音频 ------------------------------
+     资源：../res/bgm/{home,play,result}.mp3、../res/sfx/*.wav。
+     规则按《2027 HPE New Year 好运合合乐音频接入说明 V03》：
+     单条常驻配乐 + 300ms 交叉淡化、试听增益 0.48 / 0.85；
+     金额揭晓 duck 到 53%，庆祝音结束后约 170ms 恢复；
+     专属操作音与 tap 二选一，同一音效按最小间隔限频。 */
+  var A = {
+    root: '../res/',
+    bgmGain: 0.48,
+    sfxGain: 0.85,
+    fade: 0.3,
+    duckRatio: 0.53,
+    duckBack: 170,
+    /* 状态 -> 配乐。本批无局内页面，play.mp3 留给第一批 B01 */
+    trackOf: {
+      '01': 'home', '02': 'home', '03': 'home', '04': 'home', '05': 'home', '06': 'home',
+      '07': 'home', '10A': 'home', '10B': 'home', '11': 'home', '12': 'home',
+      '08': 'result', '08A': 'result'
+    },
+    /* 音效最小间隔（毫秒），略大于 cues.json 中的时长，避免叠播 */
+    gap: { tap: 110, open: 240, close: 200, ok: 400, retry: 420, unwrap: 420, reveal: 1400, start: 700 }
+  };
+  var actx = null, master = null, bgmBus = null, sfxBus = null;
+  var bufCache = {}, bufLoading = {};
+  var curTrack = null, curSrc = null, curStartAt = 0, curOffset = 0;
+  var wantTrack = null, unlocked = false, duckTimer = 0;
+  var lastAt = {}, playCount = {}, muted = read(KEY_MUTED, false) === true;
+
+  function nowMs() { return new Date().getTime(); }
+  function hasAudio() { return !!(window.AudioContext || window.webkitAudioContext); }
+
+  function ensureCtx() {
+    if (actx || !hasAudio()) return actx;
+    try {
+      var Ctor = window.AudioContext || window.webkitAudioContext;
+      actx = new Ctor();
+      master = actx.createGain();
+      master.gain.value = 1;
+      master.connect(actx.destination);
+      bgmBus = actx.createGain();
+      bgmBus.gain.value = A.bgmGain;
+      bgmBus.connect(master);
+      sfxBus = actx.createGain();
+      sfxBus.gain.value = A.sfxGain;
+      sfxBus.connect(master);
+    } catch (e) { actx = null; }
+    return actx;
+  }
+
+  /* 首次手势内创建/恢复 AudioContext，微信与 iOS 都要求 */
+  function unlock() {
+    if (unlocked) return;
+    if (!ensureCtx()) return;
+    if (actx.state === 'suspended' && actx.resume) actx.resume();
+    unlocked = true;
+    if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
+  }
+
+  function loadBuf(name, cb) {
+    if (bufCache[name]) { cb(bufCache[name]); return; }
+    if (!ensureCtx()) return;
+    if (bufLoading[name]) { bufLoading[name].push(cb); return; }
+    bufLoading[name] = [cb];
+    var url = A.root + (name.indexOf('bgm:') === 0 ? 'bgm/' + name.slice(4) + '.mp3' : 'sfx/' + name + '.wav');
+    var done = function (buf) {
+      if (buf) bufCache[name] = buf;
+      var list = bufLoading[name] || [];
+      delete bufLoading[name];
+      for (var i = 0; i < list.length; i++) list[i](buf || null);
+    };
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = function () {
+        if (xhr.status && xhr.status >= 400) { done(null); return; }
+        try {
+          var okFn = function (buf) { done(buf); };
+          var errFn = function () { done(null); };
+          var r = actx.decodeAudioData(xhr.response, okFn, errFn);
+          if (r && r.then) r.then(okFn, errFn);
+        } catch (e) { done(null); }
+      };
+      xhr.onerror = function () { done(null); };
+      xhr.send();
+    } catch (e) { done(null); }
+  }
+
+  function ramp(node, to, sec) {
+    if (!node) return;
+    try {
+      var t = actx.currentTime;
+      node.gain.cancelScheduledValues(t);
+      node.gain.setValueAtTime(node.gain.value, t);
+      node.gain.linearRampToValueAtTime(to, t + sec);
+    } catch (e) { /* ignore */ }
+  }
+
+  function stopCurrent() {
+    if (curSrc) {
+      try {
+        curOffset = ((actx.currentTime - curStartAt) + curOffset) % (bufCache['bgm:' + curTrack] ? bufCache['bgm:' + curTrack].duration : 1);
+      } catch (e) { curOffset = 0; }
+      try { curSrc.stop(0); } catch (e) { /* ignore */ }
+      curSrc = null;
+    }
+    curTrack = null;
+  }
+
+  /* 切歌：交叉淡化 300ms；同曲目直接沿用进度不重启 */
+  function playTrack(name) {
+    if (!name || name === curTrack) return;
+    if (muted) { wantTrack = name; return; }
+    if (!ensureCtx() || !unlocked) { wantTrack = name; return; }
+    var prev = curSrc, prevGain = null;
+    if (curTrack) {
+      /* 旧曲目单独一条 gain 做淡出，避免影响新曲目 */
+      prevGain = actx.createGain();
+      prevGain.gain.value = 1;
+      try { prev.disconnect(); prev.connect(prevGain); prevGain.connect(bgmBus); } catch (e) { }
+      try {
+        var t0 = actx.currentTime;
+        prevGain.gain.setValueAtTime(1, t0);
+        prevGain.gain.linearRampToValueAtTime(0, t0 + A.fade);
+        prev.stop(t0 + A.fade + 0.02);
+      } catch (e) { }
+      try {
+        curOffset = ((actx.currentTime - curStartAt) + curOffset) % (bufCache['bgm:' + curTrack] ? bufCache['bgm:' + curTrack].duration : 1);
+      } catch (e) { curOffset = 0; }
+      curSrc = null;
+    }
+    curTrack = name;
+    var from = curOffset || 0;
+    curOffset = 0;
+    loadBuf('bgm:' + name, function (buf) {
+      if (!buf || curTrack !== name) return;
+      try {
+        var src = actx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        var g = actx.createGain();
+        g.gain.value = 0;
+        src.connect(g);
+        g.connect(bgmBus);
+        src.start(0, from % (buf.duration || 1));
+        curSrc = src;
+        curStartAt = actx.currentTime;
+        playCount['bgm:' + name] = (playCount['bgm:' + name] || 0) + 1;
+        var t = actx.currentTime;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(1, t + A.fade);
+      } catch (e) { /* ignore */ }
+    });
+  }
+
+  B2.audio = {
+    /* 状态切换时调用 */
+    track: function (state) { var n = A.trackOf[state]; if (n) playTrack(n); },
+    /* 软 duck：金额揭晓等庆祝音期间压低配乐 */
+    duck: function (sec) {
+      if (!bgmBus || !actx) return;
+      ramp(bgmBus, A.bgmGain * A.duckRatio, 0.2);
+      if (duckTimer) window.clearTimeout(duckTimer);
+      duckTimer = window.setTimeout(function () {
+        ramp(bgmBus, A.bgmGain, 0.3);
+      }, Math.round(sec * 1000) + A.duckBack);
+    },
+    muted: function () { return muted; },
+    setMuted: function (on) {
+      muted = !!on;
+      write(KEY_MUTED, muted);
+      if (muted) {
+        if (curTrack) { wantTrack = curTrack; stopCurrent(); }
+      } else {
+        if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
+        if (wantTrack) {
+          var t = wantTrack; wantTrack = null; playTrack(t);
+        } else if (curTrack) {
+          playTrack(curTrack);
+        }
+      }
+    },
+    /* 调试/自检用 */
+    stats: function () {
+      return {
+        ctx: actx ? actx.state : 'none',
+        unlocked: unlocked,
+        track: curTrack,
+        want: wantTrack,
+        muted: muted,
+        bgmGain: bgmBus ? Math.round(bgmBus.gain.value * 100) / 100 : 0,
+        counts: playCount
+      };
+    }
+  };
+
+  B2.muted = function () { return muted; };
+
+  B2.sfx = function (cue, opts) {
+    if (!cue || muted) return;
+    var gap = A.gap[cue] || 90;
+    var t = nowMs();
+    if (lastAt[cue] && t - lastAt[cue] < gap) return;   /* 限频：滚动、长按、连点不重播 */
+    lastAt[cue] = t;
+    playCount[cue] = (playCount[cue] || 0) + 1;
+    if (cue === 'reveal') B2.audio.duck(1.54);
+    if (!ensureCtx()) return;
+    if (!unlocked) { unlock(); }
+    loadBuf(cue, function (buf) {
+      if (!buf || muted) return;
+      try {
+        var src = actx.createBufferSource();
+        src.buffer = buf;
+        src.connect(sfxBus);
+        src.start(0);
+      } catch (e) { /* ignore */ }
+    });
+  };
+
+  /* 首次手势解锁 + 切后台/回前台 */
+  function bindAudio() {
+    var kick = function () {
+      unlock();
+      if (document.removeEventListener) {
+        document.removeEventListener('touchstart', kick, true);
+        document.removeEventListener('touchend', kick, true);
+        document.removeEventListener('mousedown', kick, true);
+        document.removeEventListener('click', kick, true);
+        document.removeEventListener('keydown', kick, true);
+      }
+    };
+    if (document.addEventListener) {
+      document.addEventListener('touchstart', kick, true);
+      document.addEventListener('touchend', kick, true);
+      document.addEventListener('mousedown', kick, true);
+      document.addEventListener('click', kick, true);
+      document.addEventListener('keydown', kick, true);
+      document.addEventListener('visibilitychange', function () {
+        if (!actx) return;
+        if (document.hidden) {
+          if (actx.suspend) actx.suspend();
+        } else if (!muted) {
+          if (actx.resume) actx.resume();
+          if (curTrack && actx.state !== 'running') playTrack(curTrack);
+        }
+      });
+    }
+  }
+
+  /* ------------------------------ 表单草稿 ------------------------------ */
+  var draft = {
+    name: '', phone: '', prov: '', city: '', dist: '', detail: '', agreed: false
+  };
+  var areaPick = { prov: '', city: '', dist: '' };
+
+  function loadDraft() {
+    var saved = B2.address() || {};
+    draft.name = saved.name || '';
+    draft.phone = saved.phone || '';
+    draft.prov = saved.prov || '';
+    draft.city = saved.city || '';
+    draft.dist = saved.dist || '';
+    draft.detail = saved.detail || '';
+    draft.agreed = !!saved.agreed;
+  }
+  function stashDraft() {
+    B2.setAddress({
+      name: draft.name, phone: draft.phone,
+      prov: draft.prov, city: draft.city, dist: draft.dist,
+      detail: draft.detail, agreed: draft.agreed
+    });
+  }
+
+  /* ------------------------------ 状态绘制 ------------------------------ */
+  function fillText() {
+    var user = B2.user() || {};
+    $$('[data-fill="nick"]').forEach(function (el) {
+      el.textContent = 'Hi，' + (user.nick || '幸运小羊');
+    });
+  }
+
+  /* data-when：unclaimed / claimed / agreed / unagreed
+     claimed/unclaimed 一律按「是否已领取」判断（未分配、已分配未领取都算未领取） */
+  function paintWhen() {
+    var received = B2.received();
+    $$('[data-when]').forEach(function (el) {
+      var key = el.getAttribute('data-when');
+      var show;
+      if (key === 'claimed') show = received;
+      else if (key === 'unclaimed') show = !received;
+      else if (key === 'agreed') show = draft.agreed;
+      else if (key === 'unagreed') show = !draft.agreed;
+      else show = true;
+      if (show) el.removeAttribute('hidden');
+      else el.setAttribute('hidden', 'hidden');
+    });
+    var pkt = B2.packet();
+    $$('[data-amount]').forEach(function (el) {
+      el.textContent = B2.money(pkt && pkt.amount ? pkt.amount : '0');
+    });
+  }
+
+  function paintAddress() {
+    var name = $('#b2Name');
+    var phone = $('#b2Phone');
+    var detail = $('#b2Detail');
+    var area = $('#b2AreaText');
+    if (name && name.value !== draft.name) name.value = draft.name;
+    if (phone && phone.value !== draft.phone) phone.value = draft.phone;
+    if (detail && detail.value !== draft.detail) detail.value = draft.detail;
+    if (area) {
+      var full = draft.prov && draft.city && draft.dist;
+      area.textContent = full
+        ? draft.prov + ' ' + draft.city + ' ' + draft.dist
+        : '请选择省 / 市 / 区';
+      area.classList.toggle('is-on', !!full);
+    }
+    $('#b2CheckOn').hidden = !draft.agreed;
+    $('#b2CheckOff').hidden = draft.agreed;
+  }
+
+  function paintLogin() {
+    var user = B2.user();
+    if (!user) return;
+    var staff = $('#b2Staff');
+    var mail = $('#b2Mail');
+    var nick = $('#b2Nick');
+    if (staff && !staff.value) staff.value = user.emp || '';
+    if (mail && !mail.value) mail.value = user.mail || '';
+    if (nick && !nick.value) nick.value = user.nick || '';
+  }
+
+  function paintRules(name) {
+    var tab = name === '10B' ? 'b' : 'a';
+    var canvas = $('#b2RulesCanvas');
+    canvas.classList.toggle('is-tall-a', tab === 'a');
+    canvas.classList.toggle('is-tall-b', tab === 'b');
+    $('#b2RulesBg').src = '../images/b2/' + (tab === 'a' ? 'bg-1940.png' : 'bg-2250.png');
+    $('#b2Panel').className = 'b2-p10-panel ' + (tab === 'a' ? 'is-a' : 'is-b');
+    $('#b2Panel').src = '../images/b2/' + (tab === 'a' ? 'panel-rules-a.png' : 'panel-rules-b.png');
+    $('#b2ContentA').hidden = tab !== 'a';
+    $('#b2ContentB').hidden = tab !== 'b';
+    $('#b2TabPlay').className = 'b2-btn b2-p10-tab tab-play' + (tab === 'a' ? ' is-on' : ' is-cream');
+    $('#b2TabRank').className = 'b2-btn b2-p10-tab tab-rank tab-b' + (tab === 'b' ? ' is-on' : ' is-cream');
+    $('#b2TabPlayImg').src = '../images/b2/' + (tab === 'a' ? 'tab-play-on.png' : 'tab-play-off.png');
+    $('#b2TabRankImg').src = '../images/b2/' + (tab === 'b' ? 'tab-rank-on.png' : 'tab-rank-off.png');
+    $('#b2Ok').className = 'b2-btn b2-p10-ok ' + (tab === 'a' ? 'ok-a' : 'ok-b');
+  }
+
+  /* ------------------------------ 路由 ------------------------------ */
+  var current = null;
+  var previous = null;
+  var ruleFrom = '07';   /* 11 的底页来源 */
+  var rulesFrom = '03';  /* 10A/10B 活动规则页的来源（从哪进返回哪） */
+  var gameRulesReturn = null; /* 从游戏 iframe 进活动规则：记住返回时的 hash */
+
+  function readHash() {
+    var h = (window.location.hash || '').replace(/^#/, '');
+    return SCREENS[h] ? h : '';
+  }
+
+  function closeSheets() {
+    $$('.b2-sheet').forEach(function (s) { s.classList.remove('is-open'); });
+    $('.b2-app').classList.remove('b2-is-locked');
+  }
+
+  function apply(name, opts) {
+    opts = opts || {};
+    var conf = SCREENS[name];
+    if (!conf) return;
+
+    if (conf.guard && !B2.user()) {
+      replace('02');
+      return;
+    }
+    if (name === '08' && !B2.received()) {
+      replace('07');
+      return;
+    }
+
+    var basePage = conf.page;
+    if (name === '11') basePage = ruleFrom === '08' ? '08' : '07';
+
+    /* 清掉上一个状态的残留：弹层、按压态、锁定、toast */
+    closeSheets();
+    hideToast();
+    $$('.b2-btn.is-press').forEach(function (b) { b.classList.remove('is-press'); });
+
+    $$('.b2-page').forEach(function (p) { p.classList.remove('is-active'); });
+    var page = pageEl(basePage);
+    if (page) {
+      page.classList.add('is-active');
+      var scroller = $('.b2-scroll', page);
+      if (scroller) scroller.scrollTop = 0;   /* 进入状态一律回到顶部 */
+    }
+
+    if (name !== '01' && name !== '02') paintWhen();
+    if (basePage === '04') paintAddress();
+    if (basePage === '02') paintLogin();
+    if (basePage === '10') paintRules(name);
+    if (basePage === '07' || basePage === '08') loadRedpackStatus();
+
+    if (name === '08A') {
+      /* 分配金额弹层：已分配未领取时每次点「领取红包」都展示金额 */
+      B2.sfx('reveal');
+    }
+    if (name === '05') openArea();
+
+    if (conf.sheet) {
+      var sheet = document.getElementById(conf.sheet);
+      if (sheet) {
+        sheet.classList.add('is-open');
+        $('.b2-app').classList.add('b2-is-locked');
+      }
+      if (name !== '08A') B2.sfx('open');
+    }
+    B2.audio.track(name);
+
+    if (previous !== name) previous = current;
+    current = name;
+
+    if (!opts.silent) {
+      try { document.title = titleOf(name); } catch (e) { /* ignore */ }
+    }
+
+    if (name === '01') {
+      loadingRunning = false;
+      runLoading();
+    }
+  }
+
+  function titleOf(name) {
+    var map = {
+      '01': '好运合合乐', '02': '员工登录 · 好运合合乐', '03': '好运合合乐',
+      '04': '收件信息 · 好运合合乐', '05': '选择地区 · 好运合合乐',
+      '06': '填写须知 · 好运合合乐', '07': '新年红包 · 好运合合乐',
+      '08': '红包已发放 · 好运合合乐', '08A': '恭喜获得红包 · 好运合合乐',
+      '10A': '活动规则 · 好运合合乐', '10B': '活动规则 · 好运合合乐',
+      '11': '红包领取规则 · 好运合合乐', '12': '活动已结束 · 好运合合乐'
+    };
+    return map[name] || '好运合合乐';
+  }
+
+  function go(name) {
+    if (readHash() === name) {
+      apply(name);
+      return;
+    }
+    /* 用 hash 跳转，浏览器后退可回到上一个状态 */
+    window.location.hash = name;
+  }
+  function replace(name) {
+    try {
+      window.history.replaceState(null, '', '#' + name);
+    } catch (e) {
+      window.location.hash = name;
+    }
+    apply(name);
+  }
+  /* 关闭弹层：上一个状态就是目标时退栈，否则直接跳 */
+  function leave(name) {
+    if (previous === name) window.history.back();
+    else replace(name);
+  }
+
+  B2.go = go;
+  B2.leave = leave;
+
+  /* ------------------------------ 01 加载 ------------------------------ */
+  var loadingRunning = false;
+  function runLoading() {
+    if (loadingRunning) return;
+    loadingRunning = true;
+
+    var pctEl = $('#b2Pct');
+    var fillEl = $('#b2Fill');
+    var queue = [
+      '../images/b2/sheep-fu-big.png', '../images/b2/art-home.png', '../images/b2/art-form.png',
+      '../images/b2/art-packet.png', '../images/b2/art-result.png', '../images/b2/art-login.png',
+      '../images/b2/title-02.png', '../images/b2/title-home.png', '../images/b2/title-profile.png',
+      '../images/b2/title-packet.png', '../images/b2/title-sent.png', '../images/b2/title-rules.png',
+      '../images/b2/panel-login.png', '../images/b2/panel-form.png'
+    ];
+    var total = queue.length;
+    var done = 0;
+    var shown = 0;
+    var jumped = false;
+
+    function paint(pct) {
+      if (pctEl) pctEl.textContent = '加载中 ' + pct + '%';
+      if (fillEl) fillEl.style.width = (5.97 * pct / 100).toFixed(3) + 'rem';
+    }
+    function landing() {
+      if (current !== '01') return;
+      if (!B2.user()) replace('02');
+      else replace(B2.ended() ? '12' : '03');
+    }
+    function jump() {
+      if (jumped) return;
+      jumped = true;
+      window.clearInterval(timer);
+      paint(100);
+      window.setTimeout(function () {
+        if (B2.bootReady) landing();
+        else B2.whenReady(landing);
+      }, 240);
+    }
+
+    queue.forEach(function (src) {
+      var img = new window.Image();
+      img.onload = function () { done++; };
+      img.onerror = function () { done++; };
+      img.src = src;
+    });
+
+    paint(0);
+    var timer = window.setInterval(function () {
+      var target = Math.min(96, Math.round(done / total * 96));
+      if (target > shown) shown = target;
+      if (shown < 90) shown += 1;
+      paint(Math.min(96, shown));
+      if (done >= total) {
+        window.clearInterval(timer);
+        var pct = Math.min(96, shown);
+        var tail = window.setInterval(function () {
+          pct += 2;
+          paint(Math.min(100, pct));
+          if (pct >= 100) {
+            window.clearInterval(tail);
+            jump();
+          }
+        }, 16);
+      }
+    }, 30);
+
+    window.setTimeout(jump, 8000);   /* 兜底 */
+  }
+
+  /* ------------------------------ 会话恢复 / 微信授权 ------------------------------ */
+  /* 用 token 拉取当前用户，覆盖本地缓存（以服务端为准） */
+  function restoreSession() {
+    if (!window.localStorage.getItem(TOKEN_KEY)) return Promise.resolve(false);
+    return api('/api/h5/me').then(function (u) {
+      B2.setUser({
+        id: u.id, emp: u.eid, mail: u.email, nick: u.nickname || u.name || '幸运小羊',
+        name: u.name, openid: u.openid || ''
+      });
+      /* 服务端已存收件信息则回填草稿，覆盖本地旧值 */
+      if (u.province && u.city && u.district) {
+        draft.name = u.name || '';
+        draft.phone = u.phone || '';
+        draft.prov = u.province || '';
+        draft.city = u.city || '';
+        draft.dist = u.district || '';
+        draft.detail = u.address || '';
+        stashDraft();
+        paintAddress();
+      }
+      fillText();
+      return true;
+    }).catch(function () {
+      window.localStorage.removeItem(TOKEN_KEY);
+      B2.setUser(null);
+      return false;
+    });
+  }
+
+  /* 微信静默授权回调：?code=xxx 换取 openid 绑定 */
+  function handleWxCode() {
+    var code = new URLSearchParams(window.location.search).get('code');
+    if (!code || !window.localStorage.getItem(TOKEN_KEY)) return false;
+    api('/api/h5/wechat/exchange', { method: 'POST', body: { code: code } }).then(function (d) {
+      var u = B2.user() || {};
+      u.openid = d.openid;
+      B2.setUser(u);
+    }).catch(function () {}).then(function () {
+      try { window.history.replaceState({}, '', '/wechatnew/b2/index.html' + (window.location.hash || '')); } catch (e) {}
+    });
+    return true;
+  }
+
+  /* 微信内首次登录且未绑定 openid：自动跳网页授权 */
+  function maybeWxAuth() {
+    var u = B2.user();
+    if (!u || u.openid) return;
+    if (new URLSearchParams(window.location.search).get('code')) return;
+    if (!/MicroMessenger/i.test(navigator.userAgent)) return;
+    try {
+      if (window.sessionStorage.getItem('hpe2027_wxauth_tried') === '1') return;
+      window.sessionStorage.setItem('hpe2027_wxauth_tried', '1');
+    } catch (e) { return; }
+    api('/api/h5/wechat/authorize-url').then(function (d) {
+      if (!d || !d.url) return;
+      /* 微信 OAuth 必须顶层跳转：内嵌时交给外层 H5App */
+      if (window.parent !== window) {
+        tellParent('hpe2027:wxauth', { url: d.url });
+      } else {
+        window.location.href = d.url;
+      }
+    }).catch(function () {});
+  }
+
+  /* ------------------------------ 02 登录 ------------------------------ */
+  function countChars(str) {
+    return Array.from ? Array.from(str).length : str.length;
+  }
+
+  var logging = false;
+  function doLogin() {
+    if (logging) return;
+    var staff = $('#b2Staff');
+    var mail = $('#b2Mail');
+    var nick = $('#b2Nick');
+    var emp = (staff.value || '').trim();
+    var ml = (mail.value || '').trim();
+    var nk = (nick.value || '').trim();
+
+    if (!emp) { B2.toast('请输入员工号'); staff.focus(); return; }
+    if (!ml) { B2.toast('请输入邮箱'); mail.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(ml)) { B2.toast('邮箱格式不正确'); mail.focus(); return; }
+    if (!nk) { B2.toast('请输入昵称'); nick.focus(); return; }
+    if (countChars(nk) > NICK_MAX) { B2.toast('昵称最多 16 个字符'); nick.focus(); return; }
+
+    logging = true;
+    /* 真后端：EID + 邮箱在名单中匹配，昵称由用户输入 */
+    api('/api/h5/login', {
+      method: 'POST',
+      body: { eid: emp, email: ml, nickname: nk }
+    }).then(function (d) {
+      window.localStorage.setItem(TOKEN_KEY, d.token);
+      B2.setUser({
+        id: d.user.id, emp: d.user.eid, mail: d.user.email,
+        nick: d.user.nickname || nk, name: d.user.name, openid: d.user.openid || ''
+      });
+      B2.sfx('ok');
+      fillText();
+      logging = false;
+      /* 登录后立即同步后端时间/状态与规则，再决定入口 */
+      loadStatus().then(function () {
+        B2.toast('登录成功');
+        go(B2.ended() ? '12' : '03');
+      });
+    }).catch(function (e) {
+      logging = false;
+      B2.toast(e && e.message ? e.message : '登录失败');
+      B2.sfx('retry');
+    });
+  }
+
+  /* ------------------------------ 04 收件信息 ------------------------------ */
+  var AREA = window.CHINA_AREA || {};
+  /* 长省份名在列表里用简称显示，存值仍用全称 */
+  var AREA_SHORT = {
+    '内蒙古自治区': '内蒙古', '广西壮族自治区': '广西', '西藏自治区': '西藏',
+    '宁夏回族自治区': '宁夏', '新疆维吾尔自治区': '新疆',
+    '香港特别行政区': '香港', '澳门特别行政区': '澳门'
+  };
+
+  function rowsHTML(list, empty, short) {
+    if (!list.length) return '<div class="b2-area-row is-empty">' + empty + '</div>';
+    return list.map(function (n) {
+      var label = short && AREA_SHORT[n] ? AREA_SHORT[n] : n;
+      return '<div class="b2-area-row" data-v="' + n + '">' + label + '</div>';
+    }).join('');
+  }
+  function renderProv() {
+    $('#b2ProvList').innerHTML = rowsHTML(Object.keys(AREA), '暂无数据', true);
+  }
+  function renderCity(prov) {
+    var list = prov ? Object.keys(AREA[prov] || {}) : [];
+    $('#b2CityList').innerHTML = rowsHTML(list, prov ? '暂无数据' : '请先选择省');
+  }
+  function renderDist(prov, city) {
+    var list = (prov && city && AREA[prov] && AREA[prov][city]) || [];
+    $('#b2DistList').innerHTML = rowsHTML(list, city ? '暂无数据' : '请先选择市');
+  }
+  function markColumn(col, value) {
+    $$('.b2-area-row', $('#b2' + col + 'List')).forEach(function (r) {
+      r.classList.toggle('is-on', r.getAttribute('data-v') === value);
+    });
+  }
+  function openArea(force) {
+    if (!force) {
+      areaPick = { prov: draft.prov, city: draft.city, dist: draft.dist };
+    }
+    /* 未选过时预置首个省份，三列都有内容（确定前不写入草稿） */
+    if (!areaPick.prov) {
+      var first = Object.keys(AREA)[0];
+      if (first) areaPick.prov = first;
+    }
+    renderProv();
+    renderCity(areaPick.prov);
+    renderDist(areaPick.prov, areaPick.city);
+    markColumn('Prov', areaPick.prov);
+    markColumn('City', areaPick.city);
+    markColumn('Dist', areaPick.dist);
+  }
+
+  function bindAreaColumns() {
+    on($('#b2ProvList'), 'click', function (e) {
+      var row = e.target.closest ? e.target.closest('.b2-area-row') : null;
+      if (!row || row.classList.contains('is-empty')) return;
+      areaPick.prov = row.getAttribute('data-v');
+      areaPick.city = '';
+      areaPick.dist = '';
+      markColumn('Prov', areaPick.prov);
+      renderCity(areaPick.prov);
+      renderDist(areaPick.prov, '');
+      B2.sfx('tap');
+    });
+    on($('#b2CityList'), 'click', function (e) {
+      var row = e.target.closest ? e.target.closest('.b2-area-row') : null;
+      if (!row || row.classList.contains('is-empty')) return;
+      areaPick.city = row.getAttribute('data-v');
+      areaPick.dist = '';
+      markColumn('City', areaPick.city);
+      renderDist(areaPick.prov, areaPick.city);
+      B2.sfx('tap');
+    });
+    on($('#b2DistList'), 'click', function (e) {
+      var row = e.target.closest ? e.target.closest('.b2-area-row') : null;
+      if (!row || row.classList.contains('is-empty')) return;
+      areaPick.dist = row.getAttribute('data-v');
+      markColumn('Dist', areaPick.dist);
+      B2.sfx('tap');
+    });
+  }
+
+  function bindAddress() {
+    var name = $('#b2Name');
+    var phone = $('#b2Phone');
+    var detail = $('#b2Detail');
+
+    on(name, 'input', function () { draft.name = name.value; stashDraft(); });
+    on(phone, 'input', function () {
+      draft.phone = phone.value.replace(/\D/g, '').slice(0, 11);
+      if (phone.value !== draft.phone) phone.value = draft.phone;
+      stashDraft();
+    });
+    on(detail, 'input', function () { draft.detail = detail.value; stashDraft(); });
+
+    bindAreaColumns();
+
+    $$('.b2-p02-field').forEach(function (input) {
+      on(input, 'keydown', function (e) {
+        if (e.keyCode === 13) { e.preventDefault(); doLogin(); }
+      });
+    });
+  }
+
+  var savingAddr = false;
+  function saveAddress() {
+    if (savingAddr) return;
+    var n = ($('#b2Name').value || '').trim();
+    var p = ($('#b2Phone').value || '').trim();
+    var d = ($('#b2Detail').value || '').trim();
+    if (!n) { B2.toast('请输入收件人姓名'); $('#b2Name').focus(); return; }
+    if (!/^1[3-9]\d{9}$/.test(p)) { B2.toast('请输入正确的手机号码'); $('#b2Phone').focus(); return; }
+    if (!draft.prov || !draft.city || !draft.dist) { B2.toast('请选择所在地区'); return; }
+    if (!d) { B2.toast('请填写详细地址'); $('#b2Detail').focus(); return; }
+    savingAddr = true;
+    api('/api/h5/profile', {
+      method: 'PUT',
+      body: {
+        name: n, phone: p,
+        province: draft.prov, city: draft.city, district: draft.dist, address: d
+      }
+    }).then(function (u) {
+      draft.name = n; draft.phone = p; draft.detail = d; draft.agreed = true;
+      stashDraft();
+      if (u) B2.setUser({
+        emp: (B2.user() || {}).emp, mail: (B2.user() || {}).mail,
+        nick: (B2.user() || {}).nick, name: u.name, openid: u.openid || ''
+      });
+      savingAddr = false;
+      B2.sfx('ok');
+      B2.toast('信息已保存');
+      window.setTimeout(function () { go('03'); }, 900);
+    }).catch(function (e) {
+      savingAddr = false;
+      B2.toast(e && e.message ? e.message : '保存失败');
+    });
+  }
+
+  /* ------------------------------ 07 红包领取 ------------------------------ */
+  var claiming = false;
+  var receiving = false;
+  var redpackSt = null;
+
+  /* 拉起微信商家转账确认收款页（transfer provider 专用） */
+  function openTransfer(pkg, mchId, appid, after) {
+    var invoke = (window.WeixinJSBridge && window.WeixinJSBridge.invoke) || null;
+    if (!invoke) { if (after) after(false); return false; }
+    try {
+      invoke('requestMerchantTransfer', { mchId: mchId || '', appId: appid || '', package: pkg }, function (res) {
+        var cancelled = res && res.err_msg === 'requestMerchantTransfer:cancel';
+        if (after) after(cancelled);
+      });
+    } catch (e) { if (after) after(false); }
+    return true;
+  }
+
+  /* 从后端同步红包状态：allocated=是否分配，received=是否领取，金额、阶段 */
+  function loadRedpackStatus() {
+    return api('/api/h5/redpacket/status').then(function (st) {
+      redpackSt = st;
+      if (st.allocated && st.amount_fen) {
+        var old = B2.packet() || {};
+        B2.setPacket({
+          amount: (st.amount_fen / 100).toFixed(2),
+          allocated: true,
+          received: !!st.received,
+          at: Date.now(),
+          seen: old.seen || false
+        });
+      } else {
+        /* 后台删除分配记录后：清掉本机旧缓存，允许重新分配测试 */
+        B2.setPacket(null);
+        if (current === '08' || current === '08A') { replace('07'); return st; }
+      }
+      paintWhen();
+      return st;
+    }).catch(function () { return null; });
+  }
+
+  /* 点 07 的「领取红包」：先分配（幂等），再弹金额层；未领取时 X 关闭也保留分配 */
+  function claimPacket() {
+    if (claiming) return;                 /* 点按只发一次 */
+    claiming = true;
+    B2.sfx('unwrap');
+
+    api('/api/h5/redpacket/allocate', { method: 'POST' }).then(function (st) {
+      claiming = false;
+      redpackSt = st;
+      B2.setPacket({
+        amount: (st.amount_fen / 100).toFixed(2),
+        allocated: true,
+        received: !!st.received,
+        at: Date.now(),
+        seen: false
+      });
+      paintWhen();
+      if (st.received) { go('08'); return; }   /* 已领取直接进结果页 */
+      go('08A');                               /* 弹金额层，等用户点「领取」 */
+    }).catch(function (e) {
+      claiming = false;
+      B2.toast(e && e.message ? e.message : '分配失败');
+    });
+  }
+
+  /* 弹层「领取」按钮：发起真正转账；受理成功即视为已领取 */
+  function receivePacket() {
+    if (receiving) return;
+    receiving = true;
+    api('/api/h5/redpacket/receive', { method: 'POST' }).then(function (st) {
+      receiving = false;
+      redpackSt = st;
+      var pkt = B2.packet() || {};
+      pkt.allocated = true;
+      pkt.received = true;
+      pkt.seen = true;
+      B2.setPacket(pkt);
+      paintWhen();
+      if (st.provider === 'transfer' && st.package_info) {
+        /* 微信商家转账：拉起收款确认页 */
+        window.setTimeout(function () {
+          var ok = openTransfer(st.package_info, st.mch_id, st.appid, function () {
+            loadRedpackStatus();
+          });
+          if (!ok) B2.toast('请在微信内打开本页面领取红包');
+        }, 300);
+      }
+      if (st.mode === 'mock') B2.toast('体验模式：领取成功（未真实打款）');
+      go('08');
+    }).catch(function (e) {
+      receiving = false;
+      B2.toast(e && e.message ? e.message : '领取失败');
+      loadRedpackStatus();
+    });
+  }
+
+  /* ------------------------------ 游戏内嵌层 ------------------------------ */
+  function openGame(page) {
+    var frame = $('#b2GameFrame');
+    var iframe = $('#b2GameIframe');
+    if (!frame || !iframe) return;
+    /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
+    iframe.src = 'game.html#' + (page || 'B01');
+    frame.hidden = false;
+  }
+  function closeGame() {
+    var frame = $('#b2GameFrame');
+    var iframe = $('#b2GameIframe');
+    if (frame) frame.hidden = true;
+    if (iframe) { try { iframe.src = ''; } catch (e) {} }
+    go(B2.ended() ? '12' : '03');
+  }
+  function bindGameMessages() {
+    window.addEventListener('message', function (e) {
+      if (e.origin !== window.location.origin) return;
+      var d = e.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.type === 'hpe2027:home') closeGame();
+      else if (d.type === 'hpe2027:auth-expired') {
+        window.localStorage.removeItem(TOKEN_KEY);
+        B2.setUser(null);
+        closeGame();
+        replace('02');
+      } else if (d.type === 'hpe2027:rules') {
+        /* 游戏内点活动规则：外层显示 10A/10B，知道了/返回首页都回到游戏画面 */
+        gameRulesReturn = (d.payload && d.payload.from) || 'B01';
+        rulesFrom = 'game';
+        var frame = $('#b2GameFrame');
+        if (frame) frame.hidden = true;
+        go(d.payload && d.payload.tab === 2 ? '10B' : '10A');
+      }
+    });
+  }
+
+  /* ------------------------------ 动作分发 ------------------------------ */
+  var ACTIONS = {
+    home: function () {
+      /* 从游戏里进的规则页点「返回首页」：真正退出游戏回活动首页 */
+      if (rulesFrom === 'game' || gameRulesReturn) {
+        gameRulesReturn = null; rulesFrom = '03';
+        closeGame();
+        return;
+      }
+      go(B2.ended() ? '12' : '03');
+    },
+    login: doLogin,
+    challenge: function () {
+      if (B2.ended()) return;
+      B2.sfx('start');
+      /* 留出起手音的时间再切局内 */
+      window.setTimeout(function () { openGame('B01'); }, 260);
+    },
+    rank: function () { openGame('C02'); },
+    profile: function () { go('04'); },
+    'claim-home': function () { go('07'); },
+    'claimed-home': function () { go('08'); },
+    claim: claimPacket,
+    receive: receivePacket,
+    'claimed-tip': function () {
+      B2.toast(redpackSt && redpackSt.mode === 'mock'
+        ? '体验模式：已领取，未真实打款'
+        : '红包已领取，请注意查收');
+    },
+    /* 07/08 的「领取规则」也统一进活动规则页（排名与奖励），知道了回到原页 */
+    rule: function () {
+      rulesFrom = current === '08' || current === '08A' ? '08' : '07';
+      go('10B');
+    },
+    'rule-close': function () { leave(ruleFrom === '08' ? '08' : '07'); },
+    'claim-hint': function () {
+      B2.toast(redpackSt && redpackSt.mode === 'mock'
+        ? '体验模式：金额已展示，未真实打款'
+        : '请及时在红包页领取');
+    },
+    /* 弹层右上角 X：不发起转账，分配保留（已分配未领取），回到领取页 */
+    'amount-close': function () { replace('07'); },
+    area: function () { openArea(); go('05'); },
+    'area-cancel': function () { leave('04'); },
+    'area-ok': function () {
+      if (!areaPick.prov || !areaPick.city || !areaPick.dist) {
+        B2.toast('请选择完整的省 / 市 / 区');
+        return;
+      }
+      draft.prov = areaPick.prov;
+      draft.city = areaPick.city;
+      draft.dist = areaPick.dist;
+      stashDraft();
+      leave('04');
+    },
+    notice: function () { go('06'); },
+    'notice-close': function () { leave('04'); },   /* 返回保留草稿 */
+    privacy: function () { B2.toast('HPE 隐私声明'); },
+    agree: function () {
+      draft.agreed = !draft.agreed;
+      stashDraft();
+      $('#b2CheckOn').hidden = !draft.agreed;
+      $('#b2CheckOff').hidden = draft.agreed;
+      paintWhen();
+    },
+    save: saveAddress,
+    'rules-a': function () { rulesFrom = current === '12' ? '12' : '03'; go('10A'); },
+    'rules-ok': function () {
+      if (rulesFrom === 'game') {
+        /* 从游戏内进的规则页：知道了就回到原游戏画面 */
+        var base = gameRulesReturn || 'B01';
+        gameRulesReturn = null;
+        rulesFrom = '03';
+        var frame = $('#b2GameFrame');
+        if (frame) frame.hidden = false;
+        /* iframe 并未换页，只需恢复配乐，局面保持原样 */
+        var iframe = $('#b2GameIframe');
+        if (iframe && iframe.contentWindow) {
+          try { iframe.contentWindow.postMessage({ type: 'hpe2027:rules-back', page: base }, H5_ORIGIN); } catch (e) {}
+        }
+        return;
+      }
+      leave(rulesFrom);
+    },
+    'tab-a': function () { if (current !== '10A') { B2.sfx('tap'); go('10A'); } },
+    'tab-b': function () { if (current !== '10B') { B2.sfx('tap'); go('10B'); } }
+  };
+
+  /* 动作 -> 专属音效。'' 表示由动作内部或弹层自身发声，不再叠加 tap */
+  var ACT_SFX = {
+    login: '', save: '', claim: '', challenge: '',
+    area: '', notice: '', rule: '',
+    'amount-close': 'close', 'rule-close': 'close', 'notice-close': 'close', 'area-cancel': 'close',
+    home: 'close', 'rules-ok': 'close',
+    'area-ok': 'ok'
+  };
+
+  function dispatch(e) {
+    var el = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    if (el.classList.contains('b2-btn') && el.classList.contains('is-disabled')) return;
+    var act = el.getAttribute('data-act');
+    if (!act || !ACTIONS[act]) return;
+    /* 弹层打开时禁止操作底层 */
+    if (current && SCREENS[current] && SCREENS[current].sheet && !el.closest('.b2-sheet')) return;
+    e.preventDefault();
+    var cue = ACT_SFX[act];
+    if (cue === undefined) cue = 'tap';
+    if (cue) B2.sfx(cue);
+    ACTIONS[act](e);
+  }
+
+  /* dev=1 时显示「退出」按钮（对齐旧 React 版首页顶栏的退出）：清登录态并回登录页 */
+  function setupDevLogout() {
+    var dev = false;
+    try { dev = new URLSearchParams(window.location.search).get('dev') === '1'; } catch (e) {}
+    if (!dev) return;
+    var btn = document.createElement('div');
+    btn.className = 'b2-dev-logout';
+    btn.textContent = '退出';
+    btn.style.cssText = 'position:fixed;top:10px;right:10px;z-index:999;padding:7px 14px;' +
+      'background:rgba(0,0,0,.55);color:#fff;border-radius:16px;font-size:13px;' +
+      'line-height:1;cursor:pointer;-webkit-user-select:none;user-select:none;';
+    on(btn, 'click', function () {
+      window.localStorage.removeItem(TOKEN_KEY);
+      window.localStorage.removeItem(KEY_USER);
+      window.localStorage.removeItem(KEY_ADDR);
+      window.localStorage.removeItem(KEY_PACKET);
+      window.localStorage.removeItem(KEY_BOUND);
+      try { window.sessionStorage.removeItem('hpe2027_wxauth_tried'); } catch (e) {}
+      B2.setUser(null);
+      replace('02');
+    });
+    document.body.appendChild(btn);
+  }
+
+  /* ------------------------------ 启动 ------------------------------ */
+  function boot() {
+    loadDraft();
+    fillText();
+    bindAddress();
+    bindAudio();
+    bindGameMessages();
+    setupDevLogout();
+
+    on(document, 'click', dispatch);
+    on(window, 'hashchange', function () {
+      var name = readHash();
+      /* 从游戏内进的规则页被浏览器后退退出：恢复游戏画面 */
+      if (gameRulesReturn && name !== '10A' && name !== '10B') {
+        gameRulesReturn = null;
+        rulesFrom = '03';
+        var f = $('#b2GameFrame');
+        if (f) f.hidden = false;
+      } else if (gameRulesReturn && (name === '10A' || name === '10B')) {
+        /* 仍在规则页，保持隐藏 */
+      }
+      if (name) apply(name);
+      else replace(B2.user() ? '03' : '02');
+    });
+
+    /* 触摸按压反馈 */
+    on(document, 'touchstart', function (e) {
+      var btn = e.target.closest ? e.target.closest('.b2-btn') : null;
+      if (btn && !btn.classList.contains('is-disabled')) btn.classList.add('is-press');
+    });
+    var release = function () {
+      $$('.b2-btn.is-press').forEach(function (b) { b.classList.remove('is-press'); });
+    };
+    on(document, 'touchend', release);
+    on(document, 'touchcancel', release);
+
+    /* 昵称最多 16 字 */
+    var nickInput = $('#b2Nick');
+    on(nickInput, 'input', function () {
+      if (countChars(nickInput.value) > NICK_MAX) {
+        nickInput.value = Array.from
+          ? Array.from(nickInput.value).slice(0, NICK_MAX).join('')
+          : nickInput.value.slice(0, NICK_MAX);
+      }
+    });
+    $$('.b2-p02-field').forEach(function (input) {
+      on(input, 'keydown', function (e) {
+        if (e.keyCode === 13) { e.preventDefault(); doLogin(); }
+      });
+    });
+
+    /* 先显示加载页，再恢复会话/拉后端状态，最后决定落点 */
+    replace('01');
+    var hasWxCode = handleWxCode();
+    Promise.all([restoreSession(), loadStatus(), loadRules()]).then(function (res) {
+      var logged = !!res[0];
+      fillText();
+      if (logged) maybeWxAuth();
+      /* 登录后立即同步红包状态：服务端无记录则清掉本机旧缓存，避免首页一直显示"已领取" */
+      return logged ? loadRedpackStatus() : null;
+    }).then(function () {
+      /* 加载页动画跑完后由 runLoading 决定跳 02/03/12 */
+      markReady();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot, false);
+  } else {
+    boot();
+  }
+})(window, document);

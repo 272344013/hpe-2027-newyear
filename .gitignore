@@ -20,3 +20,10 @@ node_modules/
 dist/
 *.log
 .DS_Store
+
+# 本地备份文件（不进仓库）
+*.bak
+*.bak-*
+
+# 设计源文件（实际运行副本在 frontend/public/wechatnew/）
+/wechatnew/

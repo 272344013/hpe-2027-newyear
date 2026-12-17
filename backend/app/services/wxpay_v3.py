@@ -132,19 +132,19 @@ def create_transfer(openid: str, amount_fen: int, user_id: int | None = None) ->
         err = "商户证书不存在（cert 目录缺 apiclient_key.pem / apiclient_cert.pem）"
         log_call("create_transfer", log_req, {}, ok=False, err_msg=err,
                  user_id=user_id, mch_billno=body_dict["out_bill_no"])
-        return {}, err
+        return {"out_bill_no": body_dict["out_bill_no"]}, err
     except Exception as e:
         err = f"请求微信接口异常：{e}"
         log_call("create_transfer", log_req, {}, ok=False, err_msg=err,
                  user_id=user_id, mch_billno=body_dict["out_bill_no"])
-        return {}, err
+        return {"out_bill_no": body_dict["out_bill_no"]}, err
 
     data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
     if resp.status_code != 200:
         err = f"微信接口[{resp.status_code}] {data.get('code', '')}: {data.get('message', '')}"
         log_call("create_transfer", log_req, data, ok=False, err_msg=err,
                  user_id=user_id, mch_billno=body_dict["out_bill_no"])
-        return {}, err
+        return {"out_bill_no": body_dict["out_bill_no"]}, err
     state = data.get("state", "")
     # 注意：资金风险——不要用新单号盲目重试，失败时前端提示联系管理员
     result = {
@@ -158,7 +158,7 @@ def create_transfer(openid: str, amount_fen: int, user_id: int | None = None) ->
              err_msg=("转账失败（微信返回 FAIL）" if state == "FAIL" else ""),
              user_id=user_id, mch_billno=result["out_bill_no"])
     if state == "FAIL":
-        return {}, "转账失败（微信返回 FAIL）"
+        return {"out_bill_no": result["out_bill_no"]}, "转账失败（微信返回 FAIL）"
     return result, ""
 
 

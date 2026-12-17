@@ -200,6 +200,57 @@ def update_user(user_id: int, body: UserIn, partial: bool = False, _: object = D
     return _dump(u)
 
 
+def _delete_users_only(db: Session, users: list[H5User]) -> tuple[int, int]:
+    """只清理用户本身，不动成绩/红包模块的数据。
+
+    已有成绩或红包记录的用户跳过（请在对应模块先清理）；登录日志按外键级联自动删除。
+    """
+    ids = [u.id for u in users]
+    blocked: set[int] = set()
+    if ids:
+        blocked |= {r.user_id for r in db.query(GameScore.user_id).filter(GameScore.user_id.in_(ids)).all()}
+        blocked |= {r.user_id for r in db.query(RedPacket.user_id).filter(RedPacket.user_id.in_(ids)).all()}
+    deleted = skipped = 0
+    for u in users:
+        if u.id in blocked:
+            skipped += 1
+            continue
+        db.delete(u)
+        deleted += 1
+    db.commit()
+    return deleted, skipped
+
+
+@router.post("/batch-delete")
+def batch_delete_users(
+    body: dict,
+    _: object = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """批量删除选中用户（只删用户本身，已有成绩/红包记录的跳过）。"""
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "请先勾选要删除的用户")
+    try:
+        ids = [int(x) for x in ids]
+    except (TypeError, ValueError):
+        raise HTTPException(400, "ids 必须是整数数组")
+    users = db.query(H5User).filter(H5User.id.in_(ids)).all()
+    deleted, skipped = _delete_users_only(db, users)
+    return {"ok": True, "deleted": deleted, "skipped": skipped}
+
+
+@router.delete("/clear")
+def clear_all_users(
+    _: object = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """一键清空用户（只清用户本身；已有成绩/红包记录的跳过，请先清理对应模块）。"""
+    users = db.query(H5User).all()
+    deleted, skipped = _delete_users_only(db, users)
+    return {"ok": True, "deleted": deleted, "skipped": skipped}
+
+
 @router.delete("/{user_id}")
 def delete_user(user_id: int, _: object = Depends(require_admin), db: Session = Depends(get_db)):
     u = db.query(H5User).filter(H5User.id == user_id).first()

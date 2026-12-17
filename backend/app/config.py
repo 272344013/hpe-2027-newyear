@@ -39,10 +39,12 @@ class Settings:
     # ---- 红包 ----
     REDPACK_MODE: str = os.environ.get("REDPACK_MODE", "mock")  # mock | real
     REDPACK_AMOUNT_FEN: int = _int("REDPACK_AMOUNT_FEN", 166)
+    # 测试期真实打款金额（分）：>0 时真实转账按此金额，分配/库存/记录仍按抽档金额。0=按分配金额打款。
+    REDPACK_TEST_TRANSFER_FEN: int = _int("REDPACK_TEST_TRANSFER_FEN", 0)
     REDPACK_SEND_NAME: str = os.environ.get("REDPACK_SEND_NAME", "HPE")
     REDPACK_WISHING: str = os.environ.get("REDPACK_WISHING", "祝您E马当先，骥遇新篇！")
     REDPACK_ACT_NAME: str = os.environ.get("REDPACK_ACT_NAME", "2027 HPE新年活动")
-    REDPACK_REMARK: str = os.environ.get("REDPACK_REMARK", "合成大西瓜游戏奖励")
+    REDPACK_REMARK: str = os.environ.get("REDPACK_REMARK", "好运合合乐游戏奖励")
     # real 模式专用
     REDPACK_MCH_ID: str = os.environ.get("REDPACK_MCH_ID", "")
     REDPACK_MCH_KEY: str = os.environ.get("REDPACK_MCH_KEY", "")
@@ -56,7 +58,7 @@ class Settings:
     TRANSFER_SCENE_ID: str = os.environ.get("TRANSFER_SCENE_ID", "1000")
     TRANSFER_CERT_PEM: str = os.environ.get("TRANSFER_CERT_PEM", "/app/cert/apiclient_cert.pem")
     TRANSFER_KEY_PEM: str = os.environ.get("TRANSFER_KEY_PEM", "/app/cert/apiclient_key.pem")
-    TRANSFER_REMARK: str = os.environ.get("TRANSFER_REMARK", "合成大西瓜游戏奖励")
+    TRANSFER_REMARK: str = os.environ.get("TRANSFER_REMARK", "好运合合乐游戏奖励")
     TRANSFER_ACT_NAME: str = os.environ.get("TRANSFER_ACT_NAME", "2027 HPE新年活动")
     TRANSFER_REWARD_DESC: str = os.environ.get("TRANSFER_REWARD_DESC", "参与新年活动游戏奖励")
 
