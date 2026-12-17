@@ -1308,6 +1308,7 @@
     if (!poster || !r) return;
     var score = fmt(r.score);
     var maxText = '最高合成 ' + r.maxLevel + ' 级 · ' + levelName(r.maxLevel);
+    var nickname = state.nickname || '好运小羊';
     var FONT = '"PingFang SC","Noto Sans SC","Source Han Sans SC","Microsoft YaHei",sans-serif';
 
     Promise.all([
@@ -1322,6 +1323,9 @@
       c.drawImage(imgs[1], 85, 54, 470, 103);
       c.drawImage(imgs[2], 170, 255, 300, 319);
       c.textAlign = 'center'; c.fillStyle = '#FFF1CF';
+      /* 标题下方昵称（与 .poster-name 样式一致：top 1.94rem、44px 700） */
+      c.font = '700 44px ' + FONT;
+      c.fillText(nickname, 320, 194, 560);
       c.font = '700 40px ' + FONT;
       c.fillText('本局积分', 320, 630);
       c.font = '700 96px ' + FONT;
@@ -1454,7 +1458,7 @@
     var maxLevel = game.maxLevel || 1;
     state.result = {
       score: score, best: Math.max(state.personalBest || 0, score), maxLevel: maxLevel,
-      rank: null, activityEnded: false, counted: false, date: Date.now()
+      rank: state.myRank || getRank(score) || null, activityEnded: false, counted: false, date: Date.now()
     };
     scoreCueDone = false;
     sfx('end');
