@@ -196,7 +196,7 @@
   }
 
   /* ------------------------------ 音频 ------------------------------
-     资源：../res/bgm/{home,play,result}.mp3、../res/sfx/*.wav。
+     资源：../res/bgm/{home,play,result}.mp3、../res/sfx/*.mp3。
      规则按《2027 HPE New Year 好运合合乐音频接入说明 V03》：
      单条常驻配乐 + 300ms 交叉淡化、试听增益 0.48 / 0.85；
      金额揭晓 duck 到 53%，庆祝音结束后约 170ms 恢复；
@@ -258,7 +258,7 @@
     if (!ensureCtx()) return;
     if (bufLoading[name]) { bufLoading[name].push(cb); return; }
     bufLoading[name] = [cb];
-    var url = A.root + (name.indexOf('bgm:') === 0 ? 'bgm/' + name.slice(4) + '.mp3' : 'sfx/' + name + '.wav');
+    var url = A.root + (name.indexOf('bgm:') === 0 ? 'bgm/' + name.slice(4) + '.mp3' : 'sfx/' + name + '.mp3') + '?v=20261217w';
     var done = function (buf) {
       if (buf) bufCache[name] = buf;
       var list = bufLoading[name] || [];

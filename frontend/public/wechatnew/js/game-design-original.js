@@ -128,7 +128,7 @@
 
   /* ------------------------------------------------------------------ *
    *  Audio
-   *  资源：../res/bgm/{home,play,result}.mp3、../res/sfx/*.wav
+   *  资源：../res/bgm/{home,play,result}.mp3、../res/sfx/*.mp3
    *  静音开关与第二批共用同一个 key（hpe2027.b2.muted），本页只读不写。
    * ------------------------------------------------------------------ */
   var STORAGE_MUTED = 'hpe2027.b2.muted';
@@ -202,7 +202,7 @@
     bufLoading[name] = [cb];
     var url = RES_ROOT + (name.indexOf('bgm:') === 0
       ? 'bgm/' + name.slice(4) + '.mp3'
-      : 'sfx/' + name + '.wav');
+      : 'sfx/' + name + '.mp3');
     var done = function (buf) {
       if (buf) bufCache[name] = buf;
       var list = bufLoading[name] || [];

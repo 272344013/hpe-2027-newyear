@@ -209,7 +209,7 @@
 
   /* ------------------------------------------------------------------ *
    *  Audio
-   *  资源：../res/bgm/{home,play,result}.mp3、../res/sfx/*.wav
+   *  资源：../res/bgm/{home,play,result}.mp3、../res/sfx/*.mp3
    *  静音开关与第二批共用同一个 key（hpe2027.b2.muted），本页只读不写。
    * ------------------------------------------------------------------ */
   var STORAGE_MUTED = 'hpe2027.b2.muted';
@@ -283,7 +283,7 @@
     bufLoading[name] = [cb];
     var url = RES_ROOT + (name.indexOf('bgm:') === 0
       ? 'bgm/' + name.slice(4) + '.mp3'
-      : 'sfx/' + name + '.wav');
+      : 'sfx/' + name + '.mp3') + '?v=20261217w';
     var done = function (buf) {
       if (buf) bufCache[name] = buf;
       var list = bufLoading[name] || [];
@@ -474,14 +474,13 @@
     window.setTimeout(preload, 60);
   }
 
-  var PRELOAD_SFX = ['start', 'drop', 'land', 'merge', 'line', 'end', 'shuffle',
-    'pause', 'resume', 'score', 'rank', 'poster'];
+  /* 首次手势只预载局内高频小音效；bgm 与其余音效改为按需加载（playTrack/emitSfx 内 loadBuf），
+     避免窄带宽下一次性下载 1MB+ 音频阻塞游戏资源 */
+  var PRELOAD_SFX = ['drop', 'land', 'merge', 'line'];
 
   function preload() {
     if (!actx) return;
     var noop = function () { /* 只预载 */ };
-    loadBuf('bgm:play', noop);
-    loadBuf('bgm:result', noop);
     for (var i = 0; i < PRELOAD_SFX.length; i++) loadBuf(PRELOAD_SFX[i], noop);
   }
 
@@ -977,6 +976,8 @@
     if (loading) loading.classList.add('show');
     sfx('end');
     audio.stop(AUDIO.endFade);
+    /* 结算时提前拉取成绩页配乐，避免切到成绩页才现下载 */
+    loadBuf('bgm:result', function () {});
     submitRound(score, maxLevel, game.roundId, function (d) {
       if (loading) loading.classList.remove('show');
       finishRound(score, maxLevel, d);
@@ -1325,7 +1326,7 @@
       c.textAlign = 'center'; c.fillStyle = '#FFF1CF';
       /* 标题下方昵称（与 .poster-name 样式一致：top 1.94rem、44px 700） */
       c.font = '700 44px ' + FONT;
-      c.fillText(nickname, 320, 194, 560);
+      c.fillText(nickname, 320, 228, 560);
       c.font = '700 40px ' + FONT;
       c.fillText('本局积分', 320, 630);
       c.font = '700 96px ' + FONT;
