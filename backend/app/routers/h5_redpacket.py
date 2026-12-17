@@ -32,6 +32,16 @@ PHYSICAL_GIFT_RANK_LIMIT = 30
 _CLAIM_LOCK = threading.Lock()
 
 
+def _has_played(user: H5User, db: Session) -> bool:
+    """是否完成过一场活动期内的游戏（有计榜成绩记录）——领红包的前置条件。"""
+    return (
+        db.query(GameScore.id)
+        .filter(GameScore.user_id == user.id, GameScore.counted.is_(True))
+        .first()
+        is not None
+    )
+
+
 def _rank_info(user: H5User, db: Session) -> tuple[int | None, bool]:
     """按个人最佳计榜成绩算当前名次（与排行榜同口径）；前 N 名只能领实物。"""
     best = (
@@ -97,6 +107,7 @@ def _status_dict(record: RedPacket | None, user: H5User, db: Session) -> dict:
         "rank": rank,                            # 当前排行榜名次（未打分为 None）
         "physical_gift": physical_gift,          # 是否实物奖获得者（可兼得，不影响领红包）
         "rank_limit": PHYSICAL_GIFT_RANK_LIMIT,
+        "has_played": _has_played(user, db),     # 是否完成过一场游戏（未玩不可领红包）
         "redpack_times": {
             "start": st["times"].get("redpack_start", ""),
             "end": st["times"].get("redpack_end", ""),
@@ -188,6 +199,8 @@ def allocate(user: H5User = Depends(get_current_user), db: Session = Depends(get
             raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
         if st["redpack"] == "ended":
             raise HTTPException(400, "本次红包领取已结束")
+        if not _has_played(user, db):
+            raise HTTPException(400, "请先完成一场游戏后再领取红包")
 
         record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
         # 已领取/处理中：幂等返回，不重复占用库存
@@ -236,6 +249,8 @@ def _receive(user: H5User, db: Session) -> dict:
         raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
     if st["redpack"] == "ended":
         raise HTTPException(400, "本次红包领取已结束")
+    if not _has_played(user, db):
+        raise HTTPException(400, "请先完成一场游戏后再领取红包")
 
     record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
     # 已领取/处理中：幂等返回
@@ -312,6 +327,8 @@ def _claim(user: H5User, db: Session) -> dict:
         raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始领取")
     if st["redpack"] == "ended":
         raise HTTPException(400, "本次红包领取已结束")
+    if not _has_played(user, db):
+        raise HTTPException(400, "请先完成一场游戏后再领取红包")
     record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
     if record is not None:
         if record.status in ("succeeded", "received"):

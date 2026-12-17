@@ -596,7 +596,10 @@
     if (basePage === '04') paintAddress();
     if (basePage === '02') paintLogin();
     if (basePage === '10') paintRules(name);
-    if (basePage === '07' || basePage === '08') loadRedpackStatus();
+    if (basePage === '07' || basePage === '08') {
+      loadRedpackStatus();
+      maybeWxAuth();   /* 进红包页兜底：已登录但还没绑微信的会话自动授权 */
+    }
 
     if (name === '08A') {
       /* 分配金额弹层：已分配未领取时每次点「领取红包」都展示金额 */
@@ -739,10 +742,14 @@
   function restoreSession() {
     if (!window.localStorage.getItem(TOKEN_KEY)) return Promise.resolve(false);
     return api('/api/h5/me').then(function (u) {
+      var cur = B2.user() || {};
       B2.setUser({
         id: u.id, emp: u.eid, mail: u.email, nick: u.nickname || u.name || '幸运小羊',
-        name: u.name, openid: u.openid || '',
-        openid_appid: u.openid_appid || '', wx_appid: u.wx_appid || ''
+        name: u.name,
+        /* /me 可能先于授权回调返回（openid 还是空），保留本地刚换到的 openid 不被覆盖 */
+        openid: u.openid || cur.openid || '',
+        openid_appid: u.openid_appid || cur.openid_appid || '',
+        wx_appid: u.wx_appid || cur.wx_appid || ''
       });
       /* 服务端已存收件信息则回填草稿，覆盖本地旧值 */
       if (u.province && u.city && u.district) {
@@ -774,6 +781,7 @@
       u.openid_appid = d.openid_appid || '';
       u.wx_appid = d.openid_appid || u.wx_appid || '';
       B2.setUser(u);
+      try { window.sessionStorage.removeItem('hpe2027_wxauth_tried'); } catch (e) {}
     }).catch(function () {}).then(function () {
       try { window.history.replaceState({}, '', '/wechatnew/b2/index.html' + (window.location.hash || '')); } catch (e) {}
     });
@@ -792,8 +800,13 @@
     /* 回调已带 code 时不再跳（handleWxCode 正在处理），这是唯一的防循环条件 */
     if (new URLSearchParams(window.location.search).get('code')) return;
     if (!/MicroMessenger/i.test(navigator.userAgent)) return;
+    /* 本次会话已自动授权过一次仍没绑上（如 code 失效/微信已绑别的账号）：不再循环跳转 */
+    try {
+      if (window.sessionStorage.getItem('hpe2027_wxauth_tried') === '1') return;
+    } catch (e) {}
     api('/api/h5/wechat/authorize-url').then(function (d) {
       if (!d || !d.url) return;
+      try { window.sessionStorage.setItem('hpe2027_wxauth_tried', '1'); } catch (e) {}
       /* 微信 OAuth 必须顶层跳转：内嵌时交给外层 H5App */
       if (window.parent !== window) {
         tellParent('hpe2027:wxauth', { url: d.url });
@@ -831,9 +844,12 @@
       body: { eid: emp, email: ml, nickname: nk }
     }).then(function (d) {
       window.localStorage.setItem(TOKEN_KEY, d.token);
+      try { window.sessionStorage.removeItem('hpe2027_wxauth_tried'); } catch (e) {}
       B2.setUser({
         id: d.user.id, emp: d.user.eid, mail: d.user.email,
-        nick: d.user.nickname || nk, name: d.user.name, openid: d.user.openid || ''
+        nick: d.user.nickname || nk, name: d.user.name,
+        openid: d.user.openid || '',
+        openid_appid: d.user.openid_appid || '', wx_appid: d.user.wx_appid || ''
       });
       B2.sfx('ok');
       fillText();
@@ -841,6 +857,8 @@
       /* 登录后立即同步后端时间/状态与规则，再决定入口 */
       loadStatus().then(function () {
         B2.toast('登录成功');
+        /* 新登录/换微信：立即静默授权绑定 openid（微信内） */
+        maybeWxAuth();
         go(B2.ended() ? '12' : '03');
       });
     }).catch(function (e) {
@@ -1087,6 +1105,10 @@
   /* 点 07 的「领取红包」：分配金额后自动发起转账，再弹金额层；层上「领取」= 拉起微信收款页 */
   function claimPacket() {
     if (claiming) return;                 /* 点按只发一次 */
+    if (redpackSt && redpackSt.has_played === false) {
+      B2.toast('请先完成一场游戏后再领取红包');
+      return;
+    }
     claiming = true;
     B2.sfx('unwrap');
 
