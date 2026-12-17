@@ -7,18 +7,19 @@
  * 这里把 code 透传给新设计页（由 b2.js 调 /api/h5/wechat/exchange 绑定 openid）。
  * 原 React 版界面见 H5App.react-original.tsx.bak，可回退。
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './h5.css'
 
 const DESIGN_URL = '/wechatnew/b2/index.html'
 
 export default function H5App() {
   const [iframeSrc, setIframeSrc] = useState('')
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
 
   useEffect(() => {
     const search = window.location.search || ''
     // 版本号防止手机浏览器缓存旧版 index.html / b2.js
-    const version = '?v=20261216b'
+    const version = '?v=20261217i'
     const rest = search ? (search.charAt(0) === '?' ? '&' + search.slice(1) : search) : ''
     setIframeSrc(DESIGN_URL + version + rest)
 
@@ -47,6 +48,36 @@ export default function H5App() {
         const url = (d as { payload?: { url?: string } }).payload?.url
         if (url) window.location.href = url
       }
+      // 商家转账：iframe 内拿不到微信注入的 WeixinJSBridge，
+      // 由顶层页面调官方收款页，再把结果回传给 iframe。
+      if (d?.type === 'hpe2027:merchant-transfer') {
+        const p = (d as { payload?: { package?: string; mchId?: string; appId?: string } }).payload
+        const reply = (msg: string) => {
+          iframeRef.current?.contentWindow?.postMessage(
+            { type: 'hpe2027:merchant-transfer-result', payload: { msg } },
+            window.location.origin,
+          )
+        }
+        const doInvoke = () => {
+          const bridge = (window as unknown as { WeixinJSBridge?: { invoke: (a: string, b: unknown, c: (r: { err_msg?: string }) => void) => void } }).WeixinJSBridge
+          if (!bridge || !bridge.invoke) { reply('no-bridge'); return }
+          try {
+            bridge.invoke(
+              'requestMerchantTransfer',
+              { mchId: p?.mchId || '', appId: p?.appId || '', package: p?.package || '' },
+              (res) => reply(res?.err_msg || 'invoked'),
+            )
+          } catch {
+            reply('error')
+          }
+        }
+        const w = window as unknown as { WeixinJSBridge?: unknown }
+        if (w.WeixinJSBridge) doInvoke()
+        else {
+          document.addEventListener('WeixinJSBridgeReady', doInvoke, false)
+          window.setTimeout(() => { if (!(window as unknown as { WeixinJSBridge?: unknown }).WeixinJSBridge) reply('no-bridge') }, 3000)
+        }
+      }
     }
     window.addEventListener('message', onMsg)
     return () => window.removeEventListener('message', onMsg)
@@ -55,6 +86,7 @@ export default function H5App() {
   return (
     <div className="design-game-frame">
       <iframe
+        ref={iframeRef}
         className="design-game-iframe"
         src={iframeSrc}
         title="好运合合乐"

@@ -104,10 +104,10 @@ def _status_dict(record: RedPacket | None, user: H5User, db: Session) -> dict:
         "amount_fen": record.amount_fen if record else 0,   # 未分配时为 0，分配后才有金额
         "mode": settings.REDPACK_MODE,
         "provider": settings.REDPACK_PROVIDER,
-        # 两个维度：是否分配、是否领取（转账接口已受理）
+        # 两个维度：是否分配、是否到账（仅微信确认收款 SUCCESS=received 才算已领取）
         "allocated": record is not None,
-        "received": record is not None and record.status in ("succeeded", "received", "pending"),
-        "claimed": record is not None and record.status in ("succeeded", "received", "pending"),  # 兼容旧字段=已领取
+        "received": record is not None and record.status == "received",
+        "claimed": record is not None and record.status == "received",  # 兼容旧字段=已领取(真到账)
         "status": record.status if record else "",
         "claimed_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S") if record and record.created_at else "",
         # 已受理未到账时带上重新拉起收款页所需信息
@@ -248,9 +248,9 @@ def _receive(user: H5User, db: Session) -> dict:
     # 测试期真实打款金额：>0 时用固定测试额，但记录/库存/展示仍按抽档金额 amount
     transfer_amount = settings.REDPACK_TEST_TRANSFER_FEN or amount
 
-    # 测试模式：不打款，直接视为领取成功（实际打款额记 0，展示回退为分配金额）
+    # 测试模式：不打款，直接视为到账（mock 无微信收款页，用 received 表示已领取）
     if settings.REDPACK_MODE == "mock":
-        record.status = "succeeded"
+        record.status = "received"
         record.mch_billno = "MOCK" + datetime.now().strftime("%Y%m%d%H%M%S")
         record.actual_amount_fen = 0
         db.add(record)

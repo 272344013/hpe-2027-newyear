@@ -939,6 +939,38 @@ function RedpacketsPage() {
     finally { setTierBusy(false) }
   }
 
+  const addTier = async () => {
+    const amt = window.prompt('新增档位金额（元），例如 19.88：', '')
+    if (amt === null) return
+    const amount = parseFloat(amt)
+    if (!amount || amount <= 0) { setTierMsg('金额必须大于 0'); return }
+    const cnt = window.prompt('发放数量上限（个），例如 100：', '100')
+    if (cnt === null) return
+    const limit = parseInt(cnt, 10)
+    if (isNaN(limit) || limit < 0) { setTierMsg('数量必须是非负整数'); return }
+    setTierBusy(true); setTierMsg('')
+    try {
+      await api('/api/admin/redpackets/tiers', {
+        method: 'POST',
+        body: { amount_fen: Math.round(amount * 100), limit_count: limit },
+      })
+      setTierMsg(`新增档位 ¥${amount.toFixed(2)} 成功`)
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '新增失败') }
+    finally { setTierBusy(false) }
+  }
+
+  const deleteTier = async (t: TierRow) => {
+    if (!window.confirm(`确认删除档位 ¥${(t.amount_fen / 100).toFixed(2)}？仅当该档位无发放/预占记录时可删除。`)) return
+    setTierBusy(true); setTierMsg('')
+    try {
+      await api(`/api/admin/redpackets/tiers/${t.id}`, { method: 'DELETE' })
+      setTierMsg('档位已删除')
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '删除失败') }
+    finally { setTierBusy(false) }
+  }
+
   const statusBadge = (r: RedpackRow) => {
     let badge: React.ReactNode
     if (r.status === 'received') badge = <span className="adm-badge adm-badge--ok">已领取</span>
@@ -1034,7 +1066,10 @@ function RedpacketsPage() {
       <div className="adm-card adm-config-card">
         <div className="adm-config-head">
           <h3 style={{ marginBottom: 0 }}>红包档位配置</h3>
-          <button className="adm-btn" onClick={saveTiers} disabled={tierBusy}>{tierBusy ? '保存中…' : '保存档位配置'}</button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button className="adm-btn" onClick={addTier} disabled={tierBusy}>新增档位</button>
+            <button className="adm-btn" onClick={saveTiers} disabled={tierBusy}>{tierBusy ? '保存中…' : '保存档位配置'}</button>
+          </div>
         </div>
         {tierMsg && <p className={tierMsg.startsWith('保存成功') ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{tierMsg}</p>}
         <p className="adm-config-desc">
@@ -1054,6 +1089,8 @@ function RedpacketsPage() {
                   onChange={(e) => setTiers((v) => v.map((x) => x.id === t.id
                     ? { ...x, limit_count: parseInt(e.target.value || '0', 10) || 0 } : x))} />
                 <span>个</span>
+                <button className="adm-btn adm-btn--danger adm-btn--sm" onClick={() => deleteTier(t)} disabled={tierBusy}
+                  title="仅当该档位无发放/预占记录时可删除">删除</button>
               </div>
             </div>
           ))}
@@ -1074,8 +1111,8 @@ function RedpacketsPage() {
             <span className="adm-rp-filter-label">分配状态</span>
             <select className="adm-input adm-rp-ctl" value={allocateStatus} onChange={(e) => { setAllocateStatus(e.target.value); setPage(1) }}>
               <option value="">全部</option>
-              <option value="allocated">已分配</option>
-              <option value="unallocated">未分配（已解绑）</option>
+              <option value="allocated">未解绑</option>
+              <option value="unallocated">已解绑</option>
             </select>
           </div>
           <div className="adm-rp-filter-item">

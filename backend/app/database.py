@@ -45,6 +45,8 @@ _SCHEMA_PATCHES = (
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_redpack_user_once ON red_packets(user_id) WHERE unbound = FALSE",
     # v0.10：实际打款金额（0=历史记录，展示时回退为分配金额）
     "ALTER TABLE red_packets ADD COLUMN IF NOT EXISTS actual_amount_fen INTEGER DEFAULT 0",
+    # v0.11：记录 openid 所属公众号 AppID，用于判断当前公众号下是否已获取 openid
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS openid_appid VARCHAR(64) DEFAULT ''",
 )
 
 
@@ -55,8 +57,9 @@ def ensure_schema() -> None:
 
 
 def seed_redpack_tiers() -> None:
-    """初始化红包 4 档库存（只插入缺失的档位，不动已有计数）。
-    金额单位：分。11.88 / 12.88 / 16.88 / 18.88 元；上限 100/200/300/400。
+    """初始化红包档位库存：仅在表为空时插入默认 4 档，绝不覆盖用户已配置的档位。
+    金额单位：分。默认 11.88 / 12.88 / 16.88 / 18.88 元；上限 100/200/300/400。
+    用户可在后台修改金额/上限；重启只补空表，不再按金额补档（否则改金额后会重复插入默认档）。
     """
     defaults = (
         (1188, 100),
@@ -65,11 +68,13 @@ def seed_redpack_tiers() -> None:
         (1888, 400),
     )
     with engine.begin() as conn:
+        existing = conn.execute(text("SELECT COUNT(*) FROM redpack_tiers")).scalar_one()
+        if existing and existing > 0:
+            return
         for amount_fen, limit_count in defaults:
             conn.execute(text(
                 "INSERT INTO redpack_tiers (amount_fen, limit_count, issued_count, reserved_count) "
-                "SELECT :a, :l, 0, 0 "
-                "WHERE NOT EXISTS (SELECT 1 FROM redpack_tiers WHERE amount_fen = :a)"
+                "VALUES (:a, :l, 0, 0)"
             ), {"a": amount_fen, "l": limit_count})
 
 

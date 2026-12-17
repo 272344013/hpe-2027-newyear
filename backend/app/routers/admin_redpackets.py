@@ -31,8 +31,8 @@ PROVIDER_CN = {"cash": "现金红包", "transfer": "商家转账"}
 # 非终态：只有这些状态才调微信查询，终态(已领取/已退回/失败)不再查
 _UNSETTLED = ("pending", "succeeded")
 
-# 双状态口径（与 H5 _status_dict 一致）
-_RECEIVED_STATES = ("succeeded", "received", "pending")  # 转账已受理=已领取
+# 双状态口径（与 H5 _status_dict 一致）：仅微信确认收款 SUCCESS=received 才算已领取
+_RECEIVED_STATES = ("received",)
 # 实际打款额：0 表示历史记录，回退为分配金额
 _EFFECTIVE_ACTUAL = case((RedPacket.actual_amount_fen > 0, RedPacket.actual_amount_fen), else_=RedPacket.amount_fen)
 
@@ -48,12 +48,12 @@ def _fen(value: str, label: str) -> int | None:
 
 
 def allocate_cn(r: RedPacket) -> str:
-    """分配状态：解绑=未分配（用户可重新分配），否则已分配。"""
-    return "未分配" if r.unbound else "已分配"
+    """分配状态：记录存在即已分配；解绑只解除占用、保留历史，不改变分配状态。"""
+    return "已分配"
 
 
 def receive_cn(r: RedPacket) -> str:
-    """领取状态：转账已受理=已领取。"""
+    """领取状态：仅用户点了微信收款页「开」、钱到账(SUCCESS)=已领取。"""
     return "已领取" if r.status in _RECEIVED_STATES else "未领取"
 
 
@@ -150,6 +150,48 @@ def save_tiers(
     return {"ok": True}
 
 
+@router.post("/tiers")
+def add_tier(
+    body: dict,
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """新增红包档位：金额(分)与上限，计数从 0 开始。"""
+    try:
+        amount = int(body.get("amount_fen", 0))
+        limit = int(body.get("limit_count", 0))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "金额和数量必须是整数")
+    if amount <= 0:
+        raise HTTPException(400, "金额必须大于 0")
+    if limit < 0:
+        raise HTTPException(400, "数量不能为负")
+    if db.query(RedpackTier).filter(RedpackTier.amount_fen == amount).first():
+        raise HTTPException(400, "该金额档位已存在")
+    t = RedpackTier(amount_fen=amount, limit_count=limit, issued_count=0, reserved_count=0)
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+    return {"ok": True, "id": t.id}
+
+
+@router.delete("/tiers/{tier_id}")
+def delete_tier(
+    tier_id: int,
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """删除红包档位：仅当无发放/预占记录时允许删除。"""
+    t = db.query(RedpackTier).filter(RedpackTier.id == tier_id).first()
+    if not t:
+        raise HTTPException(404, "档位不存在")
+    if t.issued_count > 0 or t.reserved_count > 0:
+        raise HTTPException(400, "该档位已有发放或预占记录，不能删除")
+    db.delete(t)
+    db.commit()
+    return {"ok": True}
+
+
 def _apply_filters(
     q,
     date_from: str = "", date_to: str = "",
@@ -171,7 +213,7 @@ def _apply_filters(
             raise HTTPException(400, "结束日期格式应为 YYYY-MM-DD")
         q = q.filter(RedPacket.created_at < datetime.combine(d, time.min) + timedelta(days=1))
 
-    # 分配状态：allocated=已分配(unbound=false)，unallocated=未分配(已解绑)
+    # 解绑状态筛选：allocated=未解绑，unallocated=已解绑（分配状态本身恒为已分配）
     if allocate_status == "allocated":
         q = q.filter(RedPacket.unbound.is_(False))
     elif allocate_status == "unallocated":

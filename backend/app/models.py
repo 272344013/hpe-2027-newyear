@@ -32,6 +32,7 @@ class H5User(Base):
     address: Mapped[str] = mapped_column(String(200), default="")  # 个人信息：详细地址
     dept: Mapped[str] = mapped_column(String(100), default="")
     openid: Mapped[str] = mapped_column(String(64), default="")  # 微信授权后回填
+    openid_appid: Mapped[str] = mapped_column(String(64), default="")  # 该 openid 所属公众号 AppID
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped["datetime | None"] = mapped_column(DateTime, nullable=True)  # 最近一次登录 H5 的时间
     created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())

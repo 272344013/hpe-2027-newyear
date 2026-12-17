@@ -480,13 +480,11 @@
      claimed/unclaimed 一律按「是否已领取」判断（未分配、已分配未领取都算未领取） */
   function paintWhen() {
     var received = B2.received();
-    /* 商家转账：转账单已受理但未到账（待用户微信内确认收款） */
-    var needConfirm = !!(redpackSt && redpackSt.provider === 'transfer' && redpackSt.package_info);
     $$('[data-when]').forEach(function (el) {
       var key = el.getAttribute('data-when');
       var show;
-      if (key === 'claimed') show = received && !needConfirm;
-      else if (key === 'need-confirm') show = needConfirm;
+      if (key === 'claimed') show = received;
+      else if (key === 'claimed-result') show = received;
       else if (key === 'unclaimed') show = !received;
       else if (key === 'agreed') show = draft.agreed;
       else if (key === 'unagreed') show = !draft.agreed;
@@ -743,7 +741,8 @@
     return api('/api/h5/me').then(function (u) {
       B2.setUser({
         id: u.id, emp: u.eid, mail: u.email, nick: u.nickname || u.name || '幸运小羊',
-        name: u.name, openid: u.openid || ''
+        name: u.name, openid: u.openid || '',
+        openid_appid: u.openid_appid || '', wx_appid: u.wx_appid || ''
       });
       /* 服务端已存收件信息则回填草稿，覆盖本地旧值 */
       if (u.province && u.city && u.district) {
@@ -769,9 +768,11 @@
   function handleWxCode() {
     var code = new URLSearchParams(window.location.search).get('code');
     if (!code || !window.localStorage.getItem(TOKEN_KEY)) return false;
-    api('/api/h5/wechat/exchange', { method: 'POST', body: { code: code } }).then(function (d) {
+    api('/api/h5/wechat/exchange', { method: 'POST', body: { code: code }     }).then(function (d) {
       var u = B2.user() || {};
       u.openid = d.openid;
+      u.openid_appid = d.openid_appid || '';
+      u.wx_appid = d.openid_appid || u.wx_appid || '';
       B2.setUser(u);
     }).catch(function () {}).then(function () {
       try { window.history.replaceState({}, '', '/wechatnew/b2/index.html' + (window.location.hash || '')); } catch (e) {}
@@ -779,16 +780,18 @@
     return true;
   }
 
-  /* 微信内首次登录且未绑定 openid：自动跳网页授权 */
+  /* 微信内自动网页授权：当前公众号下没有 openid 就自动获取。
+     判断口径——服务端返回当前生效公众号 wx_appid，用户记录里存 openid_appid（该 openid 属于哪个公众号）。
+     只有 openid 存在且 openid_appid === wx_appid 才算「本公众号已获取」，否则自动重新授权。 */
   function maybeWxAuth() {
     var u = B2.user();
-    if (!u || u.openid) return;
+    if (!u) return;
+    var curAppid = u.wx_appid || '';
+    var hasOpenidForCurAppid = !!u.openid && !!curAppid && u.openid_appid === curAppid;
+    if (hasOpenidForCurAppid) return;
+    /* 回调已带 code 时不再跳（handleWxCode 正在处理），这是唯一的防循环条件 */
     if (new URLSearchParams(window.location.search).get('code')) return;
     if (!/MicroMessenger/i.test(navigator.userAgent)) return;
-    try {
-      if (window.sessionStorage.getItem('hpe2027_wxauth_tried') === '1') return;
-      window.sessionStorage.setItem('hpe2027_wxauth_tried', '1');
-    } catch (e) { return; }
     api('/api/h5/wechat/authorize-url').then(function (d) {
       if (!d || !d.url) return;
       /* 微信 OAuth 必须顶层跳转：内嵌时交给外层 H5App */
@@ -986,31 +989,35 @@
   var claiming = false;
   var receiving = false;
   var redpackSt = null;
+  var receivedPollTimer = null;
 
   /* 拉起微信商家转账确认收款页（transfer provider 专用）
      微信内 WeixinJSBridge 注入有延迟，未就绪时监听 WeixinJSBridgeReady 再拉起 */
   function openTransfer(pkg, mchId, appid, after) {
     var fired = false;
+    function done(cancelled, reason) { if (!fired) { fired = true; if (after) after(cancelled, reason); } }
+    /* 嵌在 iframe 里：微信只给顶层页面注入 WeixinJSBridge，交给外层代理拉起 */
+    if (window.parent !== window) {
+      window.__transferDone = done;
+      tellParent('hpe2027:merchant-transfer', { package: pkg, mchId: mchId || '', appId: appid || '' });
+      window.setTimeout(function () { done(false, 'no-bridge'); }, 4000);
+      return true;
+    }
+    /* 顶层直开（设计页直链调试）：本地拉起 */
     function doInvoke() {
       var invoke = (window.WeixinJSBridge && window.WeixinJSBridge.invoke) || null;
-      if (!invoke || fired) { if (!fired && after) { fired = true; after(false); } return false; }
-      fired = true;
+      if (!invoke) { done(false, 'no-bridge'); return false; }
       try {
         invoke('requestMerchantTransfer', { mchId: mchId || '', appId: appid || '', package: pkg }, function (res) {
-          var cancelled = res && res.err_msg === 'requestMerchantTransfer:cancel';
-          if (after) after(cancelled);
+          var msg = res && res.err_msg || '';
+          done(msg.indexOf('cancel') >= 0, msg || 'invoked');
         });
-      } catch (e) { if (after) after(false); }
+      } catch (e) { done(false, 'error'); }
       return true;
     }
     if (window.WeixinJSBridge && window.WeixinJSBridge.invoke) return doInvoke();
-    /* 组件未就绪：等微信注入完成后拉起，2.5s 兜底判定不在微信内 */
-    if (document.addEventListener) {
-      document.addEventListener('WeixinJSBridgeReady', doInvoke, false);
-    }
-    window.setTimeout(function () {
-      if (!fired) { fired = true; if (after) after(false); }
-    }, 2500);
+    if (document.addEventListener) document.addEventListener('WeixinJSBridgeReady', doInvoke, false);
+    window.setTimeout(function () { done(false, 'no-bridge'); }, 2500);
     return true;
   }
 
@@ -1037,58 +1044,99 @@
     }).catch(function () { return null; });
   }
 
-  /* 点 07 的「领取红包」：先分配（幂等），再弹金额层；未领取时 X 关闭也保留分配 */
+  /* 从微信收款页点返回箭头回来：页面重新可见时同步一次到账状态 */
+  function refreshOnVisible() {
+    if (document.hidden) return;
+    /* 只在红包相关页刷新，避免其它场景误触发查单 */
+    if (current !== '08' && current !== '08A' && current !== '07') return;
+    loadRedpackStatus().then(function (st) {
+      if (!st || !st.received) return;
+      if (receivedPollTimer) { window.clearInterval(receivedPollTimer); receivedPollTimer = null; }
+      /* 已到账：关闭金额弹层，进入结果页展示「已领取」 */
+      if (current === '08A' || current === '08') replace('08');
+    });
+  }
+  if (document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) refreshOnVisible();
+    }, false);
+    window.addEventListener('pageshow', function (e) {
+      if (!e || !e.persisted) refreshOnVisible();
+    }, false);
+  }
+
+  /* 拉起微信收款页后轮询：用户点了「开」钱到账(received=true)才停，最多约 40 秒 */
+  function pollReceived() {
+    if (receivedPollTimer) window.clearInterval(receivedPollTimer);
+    var tries = 0;
+    receivedPollTimer = window.setInterval(function () {
+      tries++;
+      api('/api/h5/redpacket/status').then(function (st) {
+        redpackSt = st;
+        if (st && st.received) {
+          window.clearInterval(receivedPollTimer); receivedPollTimer = null;
+          B2.setPacket({ amount: (st.amount_fen / 100).toFixed(2), allocated: true, received: true, at: Date.now(), seen: true });
+          paintWhen();
+          return;
+        }
+        if (tries >= 20) { window.clearInterval(receivedPollTimer); receivedPollTimer = null; }
+      }).catch(function () {});
+    }, 3000);
+  }
+
+  /* 点 07 的「领取红包」：分配金额后自动发起转账，再弹金额层；层上「领取」= 拉起微信收款页 */
   function claimPacket() {
     if (claiming) return;                 /* 点按只发一次 */
     claiming = true;
     B2.sfx('unwrap');
 
     api('/api/h5/redpacket/allocate', { method: 'POST' }).then(function (st) {
-      claiming = false;
       redpackSt = st;
-      B2.setPacket({
-        amount: (st.amount_fen / 100).toFixed(2),
-        allocated: true,
-        received: !!st.received,
-        at: Date.now(),
-        seen: false
+      if (st.received) {                  /* 已领取：直接进结果页 */
+        claiming = false;
+        B2.setPacket({
+          amount: (st.amount_fen / 100).toFixed(2),
+          allocated: true, received: true, at: Date.now(), seen: true
+        });
+        paintWhen();
+        go('08');
+        return;
+      }
+      /* 分配成功 → 自动发起转账（不再等用户点弹层按钮） */
+      return api('/api/h5/redpacket/receive', { method: 'POST' }).then(function (st2) {
+        claiming = false;
+        redpackSt = st2;
+        B2.setPacket({
+          amount: (st2.amount_fen / 100).toFixed(2),
+          allocated: true, received: !!st2.received, at: Date.now(), seen: false
+        });
+        paintWhen();
+        go('08A');                        /* 弹金额层，层上「领取」现在只负责拉起收款页 */
       });
-      paintWhen();
-      if (st.received) { go('08'); return; }   /* 已领取直接进结果页 */
-      go('08A');                               /* 弹金额层，等用户点「领取」 */
     }).catch(function (e) {
       claiming = false;
-      B2.toast(e && e.message ? e.message : '分配失败');
+      B2.toast(e && e.message ? e.message : '领取失败');
+      loadRedpackStatus();
     });
   }
 
-  /* 弹层「领取」按钮：发起真正转账；受理成功即视为已领取 */
+  /* 弹层「领取」按钮：转账已在分配时自动发起，这里只负责拉起微信收款确认页 */
   function receivePacket() {
-    if (receiving) return;
-    receiving = true;
-    api('/api/h5/redpacket/receive', { method: 'POST' }).then(function (st) {
-      receiving = false;
-      redpackSt = st;
-      var pkt = B2.packet() || {};
-      pkt.allocated = true;
-      pkt.received = true;
-      pkt.seen = true;
-      B2.setPacket(pkt);
-      paintWhen();
-      if (st.provider === 'transfer' && st.package_info) {
-        /* 微信商家转账：拉起收款确认页 */
-        window.setTimeout(function () {
-          var ok = openTransfer(st.package_info, st.mch_id, st.appid, function () {
-            loadRedpackStatus();
-          });
-          if (!ok) B2.toast('请在微信内打开本页面领取红包');
-        }, 300);
+    var st = redpackSt || {};
+    if (st.mode === 'mock') { go('08'); return; }
+    if (!st.package_info) {
+      /* 没有凭证：回服务端同步一次状态，可能是已到账或需刷新 */
+      loadRedpackStatus().then(function (s) {
+        if (s && s.package_info) receivePacket();
+        else go('08');
+      });
+      return;
+    }
+    if (!/MicroMessenger/i.test(navigator.userAgent)) return;
+    openTransfer(st.package_info, st.mch_id, st.appid, function (cancelled, reason) {
+      if (!cancelled && reason !== 'no-bridge' && reason !== 'error') {
+        pollReceived();   /* 收款页已弹出：轮询直到用户点「开」到账 */
       }
-      if (st.mode === 'mock') B2.toast('体验模式：领取成功（未真实打款）');
-      go('08');
-    }).catch(function (e) {
-      receiving = false;
-      B2.toast(e && e.message ? e.message : '领取失败');
       loadRedpackStatus();
     });
   }
@@ -1115,6 +1163,12 @@
       var d = e.data;
       if (!d || typeof d !== 'object') return;
       if (d.type === 'hpe2027:home') closeGame();
+      else if (d.type === 'hpe2027:merchant-transfer-result') {
+        var msg = (d.payload && d.payload.msg) || '';
+        var cb = window.__transferDone;
+        window.__transferDone = null;
+        if (cb) cb(msg.indexOf('cancel') >= 0, msg || 'invoked');
+      }
       else if (d.type === 'hpe2027:auth-expired') {
         window.localStorage.removeItem(TOKEN_KEY);
         B2.setUser(null);
@@ -1155,31 +1209,14 @@
     'claimed-home': function () { go('08'); },
     claim: claimPacket,
     receive: receivePacket,
-    /* 待确认收款：用已存的 package_info 重新拉起微信收款页，不重建转账单 */
-    'confirm-receive': function () {
-      var st = redpackSt || {};
-      if (!st.package_info) { B2.toast('收款信息已失效，请重新进入红包页'); return; }
-      var ok = openTransfer(st.package_info, st.mch_id, st.appid, function () {
-        loadRedpackStatus();
-      });
-      if (!ok) B2.toast('请在微信内打开本页面领取红包');
-    },
-    'claimed-tip': function () {
-      B2.toast(redpackSt && redpackSt.mode === 'mock'
-        ? '体验模式：已领取，未真实打款'
-        : '红包已领取，请注意查收');
-    },
+    'claimed-tip': function () { },
     /* 07/08 的「领取规则」也统一进活动规则页（排名与奖励），知道了回到原页 */
     rule: function () {
       rulesFrom = current === '08' || current === '08A' ? '08' : '07';
       go('10B');
     },
     'rule-close': function () { leave(ruleFrom === '08' ? '08' : '07'); },
-    'claim-hint': function () {
-      B2.toast(redpackSt && redpackSt.mode === 'mock'
-        ? '体验模式：金额已展示，未真实打款'
-        : '请及时在红包页领取');
-    },
+    'claim-hint': function () { },
     /* 弹层右上角 X：不发起转账，分配保留（已分配未领取），回到领取页 */
     'amount-close': function () { replace('07'); },
     area: function () { openArea(); go('05'); },

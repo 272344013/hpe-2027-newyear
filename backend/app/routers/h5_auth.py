@@ -30,6 +30,8 @@ def _user_dict(u: H5User) -> dict:
         "nickname": u.nickname, "name": u.name, "phone": u.phone,
         "province": u.province, "city": u.city, "district": u.district, "address": u.address,
         "dept": u.dept, "openid": u.openid,
+        "openid_appid": u.openid_appid,
+        "wx_appid": settings.WX_APPID,  # 当前生效公众号，前端据此判断是否需要重新授权
     }
 
 
@@ -150,5 +152,6 @@ def wechat_exchange(body: CodeIn, user: H5User = Depends(get_current_user), db: 
     if bound is not None:
         raise HTTPException(400, "该微信已绑定其他账号，请联系管理员")
     user.openid = openid
+    user.openid_appid = settings.WX_APPID   # 记录该 openid 属于哪个公众号
     db.commit()
-    return {"openid": openid}
+    return {"openid": openid, "openid_appid": settings.WX_APPID}
