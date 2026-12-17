@@ -1279,22 +1279,78 @@
     updateRankThumb();
   }
 
+  /* 海报分层骨架：合成后 poster 被清空只留一张图，重复进入时用此模板恢复，
+     保证 composePoster 每次都能取到 posterHero 的 src。 */
+  var POSTER_HTML =
+    '<img class="poster-bg" src="../images/poster.png" alt="">' +
+    '<img class="poster-title" src="../images/title.png" alt="好运合合乐">' +
+    '<div class="txt cream poster-name" id="posterName">好运小羊</div>' +
+    '<img class="poster-hero" id="posterHero" src="../images/object-l9.png" alt="">' +
+    '<div class="txt cream poster-score-label">本局积分</div>' +
+    '<div class="txt cream poster-score" id="posterScore">0</div>' +
+    '<div class="txt cream poster-max" id="posterMax">最高合成 1 级 · 金铃</div>' +
+    '<div class="txt cream poster-brand">HPE 2027 新年活动</div>';
+
+  /* 海报合成：把背景/标题/羊/文字画到一张 canvas，清空容器只留这一张图，
+     这样微信长按保存到手机的是完整海报，而不是被按住的那一层。
+     坐标沿用老版调好的参数（羊 170,255,300,319；文字基线 630/725/798/845）。 */
+  function loadPosterImage(src) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('图片加载失败：' + src)); };
+      img.src = src;
+    });
+  }
+  function composePoster() {
+    var poster = $('#poster');
+    var r = state.result;
+    if (!poster || !r) return;
+    var score = fmt(r.score);
+    var maxText = '最高合成 ' + r.maxLevel + ' 级 · ' + levelName(r.maxLevel);
+    var FONT = '"PingFang SC","Noto Sans SC","Source Han Sans SC","Microsoft YaHei",sans-serif';
+
+    Promise.all([
+      loadPosterImage('../images/poster.png'),
+      loadPosterImage('../images/title.png'),
+      loadPosterImage('../images/object-l9.png')
+    ]).then(function (imgs) {
+      var canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 900;
+      var c = canvas.getContext('2d');
+      c.drawImage(imgs[0], 0, 0, 640, 900);
+      c.drawImage(imgs[1], 85, 54, 470, 103);
+      c.drawImage(imgs[2], 170, 255, 300, 319);
+      c.textAlign = 'center'; c.fillStyle = '#FFF1CF';
+      c.font = '700 40px ' + FONT;
+      c.fillText('本局积分', 320, 630);
+      c.font = '700 96px ' + FONT;
+      c.fillText(score, 320, 725);
+      c.font = '500 31px ' + FONT;
+      c.fillText(maxText, 320, 798);
+      c.font = '500 26px ' + FONT;
+      c.fillText('HPE 2027 新年活动', 320, 845);
+      var shot = document.createElement('img');
+      shot.className = 'poster-shot';
+      shot.alt = '好运合合乐成绩海报';
+      shot.src = canvas.toDataURL('image/png');
+      poster.innerHTML = '';
+      poster.appendChild(shot);
+    }).catch(function () { /* 素材加载失败则保留原分层，不影响显示 */ });
+  }
+
   function fillPoster() {
     var r = state.result;
     var back = $('#c03Back');
+    var poster = $('#poster');
     if (!r) {
-      $('#posterName').textContent = state.nickname;
-      $('#posterScore').textContent = '—';
-      $('#posterMax').textContent = '暂无本局成绩';
-      //-------$('#posterHero').src = objectSrc(1);
       back.classList.add('is-disabled', 'btn-grey');
       return;
     }
-    $('#posterName').textContent = state.nickname;
-    $('#posterScore').textContent = fmt(r.score);
-    $('#posterMax').textContent = '最高合成 ' + r.maxLevel + ' 级 · ' + levelName(r.maxLevel);
-    //-------$('#posterHero').src = objectSrc(r.maxLevel);
     back.classList.remove('is-disabled', 'btn-grey');
+    /* 每次进入都重建：先恢复分层骨架，再合成单图，避免 innerHTML 清空后节点丢失 */
+    if (poster && !poster.querySelector('.poster-bg')) poster.innerHTML = POSTER_HTML;
+    composePoster();
   }
 
   /* ------------------------------------------------------------------ *
@@ -1391,6 +1447,19 @@
   });
   on('gamePause', function () { game.paused = true; sfx('pause'); go('B03'); });
   on('gameHelp', function () { game.paused = true; sfx('pause'); openRules(1, 'B02'); });
+  /* ?dev=1 测试按钮：不提交成绩（不进排行榜），用当前分数直接进成绩页测分享/海报 */
+  on('devEndGame', function () {
+    game.paused = true;
+    var score = game.score || 0;
+    var maxLevel = game.maxLevel || 1;
+    state.result = {
+      score: score, best: Math.max(state.personalBest || 0, score), maxLevel: maxLevel,
+      rank: null, activityEnded: false, counted: false, date: Date.now()
+    };
+    scoreCueDone = false;
+    sfx('end');
+    go('C01');
+  });
   on('pauseRules', function () { openRules(1, 'B03'); });
   on('pauseHome', function () { sfx('pause'); go('B05'); });
   on('shuffleBtn', shuffleBoard);
@@ -1458,6 +1527,14 @@
     fitStage();
     var params = new URLSearchParams(location.search);
     var embedded = window.parent !== window;
+    /* ?dev=1：游戏页显示「结束游戏」按钮，直接用当前分数进成绩页，方便测试分享/海报。
+       兼容两种来源：game.html 自身的 ?dev=1，或 index.html 透传写到 localStorage 的标志。 */
+    var isDev = params.get('dev') === '1';
+    try { if (localStorage.getItem('hpe2027_dev') === '1') isDev = true; } catch (e) {}
+    if (isDev) {
+      var devBtn = $('#devEndGame');
+      if (devBtn) devBtn.hidden = false;
+    }
     if (params.get('name')) state.nickname = params.get('name');
     if (params.get('best')) state.personalBest = parseInt(params.get('best'), 10) || 0;
     var hash = (location.hash || '').replace('#', '');

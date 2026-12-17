@@ -1146,8 +1146,12 @@
     var frame = $('#b2GameFrame');
     var iframe = $('#b2GameIframe');
     if (!frame || !iframe) return;
+    /* dev=1 透传到游戏页：显示「结束游戏」按钮，方便测试分享/海报；
+       同时给 game.html 加版本串，避免浏览器缓存旧游戏代码 */
+    var dev = '';
+    try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261217q' + dev + '#' + (page || 'B01');
     frame.hidden = false;
   }
   function closeGame() {
@@ -1293,6 +1297,12 @@
   function setupDevLogout() {
     var dev = false;
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1'; } catch (e) {}
+    /* 把 dev 标志写进 localStorage，游戏 iframe (game.html) 同源读取，
+       避免多层 iframe 的 query 参数传递丢失导致「结束游戏」按钮不显示 */
+    try {
+      if (dev) window.localStorage.setItem('hpe2027_dev', '1');
+      else window.localStorage.removeItem('hpe2027_dev');
+    } catch (e) {}
     if (!dev) return;
     var btn = document.createElement('div');
     btn.className = 'b2-dev-logout';

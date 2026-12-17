@@ -216,6 +216,8 @@ img{display:block;border:0;}
 .shuffle-label{font-size:0.39rem;font-weight:700;color:var(--ink);}
 .shuffle-btn.is-empty{opacity:.72;}
 
+.dev-end-btn{position:absolute;left:0.3rem;top:2.9rem;z-index:45;padding:0.14rem 0.28rem;background:rgba(200,61,55,.92);color:#FFF1CF;font-size:0.36rem;font-weight:700;border-radius:0.12rem;cursor:pointer;}
+.dev-end-btn[hidden]{display:none;}
 .game-loading{position:absolute;left:0.34rem;top:2.78rem;width:8.72rem;height:11.68rem;z-index:40;
   display:none;align-items:center;justify-content:center;background:rgba(3,61,47,.55);}
 .game-loading.show{display:flex;}
@@ -305,6 +307,7 @@ img{display:block;border:0;}
 .share-title{left:0;width:9.4rem;text-align:center;top:2.15rem;font-size:0.72rem;line-height:0.69rem;font-weight:700;}
 .share-sub{left:0;width:9.4rem;text-align:center;top:3.2rem;font-size:0.38rem;line-height:0.38rem;font-weight:500;}
 .poster{position:absolute;left:1.5rem;top:4rem;width:6.4rem;height:9rem;z-index:2;}
+.poster-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;}
 .poster-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;}
 .poster-title{position:absolute;left:0.85rem;top:0.54rem;width:4.7rem;height:1.03rem;object-fit:contain;}
 .poster-name{left:0;top:1.94rem;width:6.4rem;text-align:center;font-size:0.44rem;line-height:0.42rem;font-weight:700;}
