@@ -1211,7 +1211,7 @@
     var dev = '';
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html?v=20261218p' + dev + '#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261218r' + dev + '#' + (page || 'B01');
     frame.hidden = false;
   }
   function closeGame() {

@@ -18,6 +18,9 @@
   var COLLISION_RATIO = 0.4921875;            // 504 / 1024
   var TOKEN_SCALE = 1;                        // 元素整体缩放（尺寸已按级别直接写在 LEVELS 里）
   var LARGE_SCALE = 1;                        // 6~7 级额外缩放（已并入 LEVELS，保留为 1）
+  var OVERFLOW_HOLD = 0.5;                    // 越线后需保持 N 秒（且所有羊都已静止）才结束
+  var STILL_DIST = 3;                         // 位移式静止判定：相对锚点移动不超过 3px 视为没动
+  var STILL_TIME = 0.15;                      // 连续 N 秒没动才算静止
   var MERGE_POINTS = [0, 0, 2, 4, 8, 16, 32, 64, 128];
   var MAX_SHUFFLE = 3;
   var STORAGE_BEST = 'hpe2027_best';
@@ -994,19 +997,38 @@
     updateHud();
   }
 
-  /* 旧引擎结束机制：稳定标记一旦置位不清除；球顶过线 + 投放满 1.5 秒即结束，无需持续计时 */
+  /* 结束判定：三条同时满足才结束
+     ① 新投放的羊已完整落地（不会还在空中）
+     ② 盘面上所有羊都已静止（无运动中的羊）
+     ③ 有羊越线，且该状态连续保持 0.5 秒 */
   function checkOverflow(dt) {
     if (game.paused || game.ended) return;
+    var allStill = true, over = false, t = dt || 0;
     for (var i = 0; i < game.bodies.length; i++) {
       var b = game.bodies[i];
       if (b.dead) continue;
-      var speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-      if (speed < 200 && b.vy >= -12) b.settled = true;
-      if (b.settled && b.y - b.r < WORLD.warning && b.age > 0.8) {
-        if (game.overflow === 0) sfx('line');
+      /* 新投放还没落地的不算静止 */
+      if (b.fresh && !b.landed) allStill = false;
+      /* 静止判定改看位移：堆叠时的重力/碰撞抖动会让瞬时速度虚高（>120 很常见），
+         但位置几乎不动；连续 STILL_TIME 秒位置基本不变才算静止 */
+      if (b.stillX === undefined) { b.stillX = b.x; b.stillY = b.y; b.stillT = 0; }
+      if (Math.abs(b.x - b.stillX) > STILL_DIST || Math.abs(b.y - b.stillY) > STILL_DIST) {
+        b.stillX = b.x; b.stillY = b.y; b.stillT = 0;
+      } else {
+        b.stillT += t;
+      }
+      if (b.stillT < STILL_TIME) allStill = false;
+      if (b.y - b.r < WORLD.warning) over = true;
+    }
+    if (allStill && over) {
+      if (game.overflow === 0) sfx('line');
+      game.overflow += dt || 0;
+      if (game.overflow >= OVERFLOW_HOLD) {
         endRound();
         return;
       }
+    } else {
+      game.overflow = 0;
     }
   }
 
