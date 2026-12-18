@@ -8,6 +8,10 @@
 <link rel="stylesheet" href="../css/style.css?v=20261217w">
 </head>
 <body>
+<!-- 资源加载中遮罩：浅灰半透明，所有资源加载完成后自动关闭 -->
+<div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(208,208,208,.72);display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
+  <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">资源加载中…</div>
+</div>
 <div id="viewport">
   <div id="stage">
     <img class="stage-bg" src="../images/background.webp" alt="">
@@ -75,25 +79,25 @@
     <!-- ============ A02 活动已结束 ============ -->
     <section class="page" id="page-A02" data-state="A02">
       <div class="home-top btn btn-cream" id="a02HomeTop" role="button">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
-      <img loading="lazy" class="art-title" src="../images/title.webp" alt="好运合合乐">
-      <img loading="lazy" class="art-subtitle" src="../images/subtitle.webp" alt="合出新年好彩头">
+      <img class="art-title" src="../images/title.webp" alt="好运合合乐">
+      <img class="art-subtitle" src="../images/subtitle.webp" alt="合出新年好彩头">
 
       <div class="txt cream g-title">合成图鉴</div>
 
       <div class="gallery">
-        <img loading="lazy" class="g-item g1" src="../images/object-l1.webp" alt="">
-        <img loading="lazy" class="g-item g2" src="../images/object-l2.webp" alt="">
-        <img loading="lazy" class="g-item g3" src="../images/object-l3.webp" alt="">
-        <img loading="lazy" class="g-item g4" src="../images/object-l4.webp" alt="">
-        <img loading="lazy" class="g-item g5" src="../images/object-l5.webp" alt="">
-        <img loading="lazy" class="g-item g6" src="../images/object-l6.webp" alt="">
-        <img loading="lazy" class="g-item g7" src="../images/object-l7.webp" alt="">
-        <img loading="lazy" class="g-item g8" src="../images/object-l8.webp" alt="">
+        <img class="g-item g1" src="../images/object-l1.webp" alt="">
+        <img class="g-item g2" src="../images/object-l2.webp" alt="">
+        <img class="g-item g3" src="../images/object-l3.webp" alt="">
+        <img class="g-item g4" src="../images/object-l4.webp" alt="">
+        <img class="g-item g5" src="../images/object-l5.webp" alt="">
+        <img class="g-item g6" src="../images/object-l6.webp" alt="">
+        <img class="g-item g7" src="../images/object-l7.webp" alt="">
+        <img class="g-item g8" src="../images/object-l8.webp" alt="">
         <div class="txt cream g-label l1">1 金铃</div>
         <div class="txt cream g-label l2">2 福包</div>
         <div class="txt cream g-label l3">3 元宝</div>
@@ -113,13 +117,13 @@
       <div class="txt cream how-line h3">每次合成得分，单局不限时</div>
 
       <div class="btn btn-cream main-btn start-btn is-disabled" id="a02Start">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
         <span class="btn-tint"></span>
         <span class="btn-label disabled-label">活动已结束</span>
       </div>
       <div class="btn btn-cream main-btn rank-btn" id="a02Rank">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="rank-btn-icon" src="../images/icon-rank-button.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="rank-btn-icon" src="../images/icon-rank-button.webp" alt="">
         <span class="btn-label rank-btn-label">排行榜</span>
       </div>
 
@@ -129,47 +133,47 @@
     <!-- ============ U00 八级合成图鉴 ============ -->
     <section class="page" id="page-U00" data-state="U00">
       <div class="home-top btn btn-cream" id="u00Home">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
       <div class="txt cream u00-title">八级合成图鉴</div>
 
       <div class="u00-item it1">
-        <img loading="lazy" class="u00-token" src="../images/token-l1.webp" alt="">
+        <img class="u00-token" src="../images/token-l1.webp" alt="">
         <div class="txt cream u00-label">Lv.1 金铃</div>
       </div>
       <div class="u00-item it2">
-        <img loading="lazy" class="u00-token" src="../images/token-l2.webp" alt="">
+        <img class="u00-token" src="../images/token-l2.webp" alt="">
         <div class="txt cream u00-label">Lv.2 福包</div>
       </div>
       <div class="u00-item it3">
-        <img loading="lazy" class="u00-token" src="../images/token-l3.webp" alt="">
+        <img class="u00-token" src="../images/token-l3.webp" alt="">
         <div class="txt cream u00-label">Lv.3 元宝</div>
       </div>
       <div class="u00-item it4">
-        <img loading="lazy" class="u00-token" src="../images/token-l4.webp" alt="">
+        <img class="u00-token" src="../images/token-l4.webp" alt="">
         <div class="txt cream u00-label">Lv.4 锦囊</div>
       </div>
       <div class="u00-item it5">
-        <img loading="lazy" class="u00-token" src="../images/token-l5.webp" alt="">
+        <img class="u00-token" src="../images/token-l5.webp" alt="">
         <div class="txt cream u00-label">Lv.5 初喜羊</div>
       </div>
       <div class="u00-item it6">
-        <img loading="lazy" class="u00-token" src="../images/token-l6.webp" alt="">
+        <img class="u00-token" src="../images/token-l6.webp" alt="">
         <div class="txt cream u00-label">Lv.6 迎春羊</div>
       </div>
       <div class="u00-item it7">
-        <img loading="lazy" class="u00-token" src="../images/token-l7.webp" alt="">
+        <img class="u00-token" src="../images/token-l7.webp" alt="">
         <div class="txt cream u00-label">Lv.7 招财羊</div>
       </div>
       <div class="u00-item it8">
-        <img loading="lazy" class="u00-token" src="../images/token-l8.webp" alt="">
+        <img class="u00-token" src="../images/token-l8.webp" alt="">
         <div class="txt cream u00-label">Lv.8 福运满堂羊</div>
       </div>
       <div class="btn btn-red main-btn u00-play" id="u00Play">
-        <img loading="lazy" class="btn-base" src="../images/button-red.webp" alt="">
+        <img class="btn-base" src="../images/button-red.webp" alt="">
         <span class="btn-label">返回</span>
       </div>
     </section>
@@ -177,8 +181,8 @@
     <!-- ============ U01 解锁新图鉴（B02 棋盘压暗 + 解锁弹窗） ============ -->
     <section class="page" id="page-U01" data-state="U01">
       <div class="home-top btn btn-cream" id="u01Home">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
@@ -189,48 +193,48 @@
       </div>
 
       <div class="round-btn" id="u01Pause">
-        <img loading="lazy" class="round-base" src="../images/button-round.webp" alt="">
-        <img loading="lazy" class="round-icon icon-pause" src="../images/icon-pause.webp" alt="">
+        <img class="round-base" src="../images/button-round.webp" alt="">
+        <img class="round-icon icon-pause" src="../images/icon-pause.webp" alt="">
       </div>
       <div class="round-btn" id="u01Help">
-        <img loading="lazy" class="round-base" src="../images/button-round.webp" alt="">
-        <img loading="lazy" class="round-icon icon-help" src="../images/icon-help.webp" alt="">
+        <img class="round-base" src="../images/button-round.webp" alt="">
+        <img class="round-icon icon-help" src="../images/icon-help.webp" alt="">
       </div>
 
-      <img loading="lazy" class="board" src="../images/board.webp" alt="">
+      <img class="board" src="../images/board.webp" alt="">
       <div class="warning-line"></div>
       <div class="guide-line u01-guide"></div>
 
       <div class="u01-tokens">
-        <img loading="lazy" class="u01-el e1" src="../images/token-l3.webp" alt="">
-        <img loading="lazy" class="u01-el e2" src="../images/token-l2.webp" alt="">
-        <img loading="lazy" class="u01-el e3" src="../images/token-l6.webp" alt="">
-        <img loading="lazy" class="u01-el e4" src="../images/token-l4.webp" alt="">
-        <img loading="lazy" class="u01-el e5" src="../images/token-l5.webp" alt="">
-        <img loading="lazy" class="u01-el e6" src="../images/token-l1.webp" alt="">
-        <img loading="lazy" class="u01-el e7" src="../images/token-l2.webp" alt="">
-        <img loading="lazy" class="u01-el e8" src="../images/token-l1.webp" alt="">
-        <img loading="lazy" class="u01-el e9" src="../images/token-l7.webp" alt="">
-        <img loading="lazy" class="u01-el e10" src="../images/token-l5.webp" alt="">
-        <img loading="lazy" class="u01-el pending" src="../images/token-l1.webp" alt="">
+        <img class="u01-el e1" src="../images/token-l3.webp" alt="">
+        <img class="u01-el e2" src="../images/token-l2.webp" alt="">
+        <img class="u01-el e3" src="../images/token-l6.webp" alt="">
+        <img class="u01-el e4" src="../images/token-l4.webp" alt="">
+        <img class="u01-el e5" src="../images/token-l5.webp" alt="">
+        <img class="u01-el e6" src="../images/token-l1.webp" alt="">
+        <img class="u01-el e7" src="../images/token-l2.webp" alt="">
+        <img class="u01-el e8" src="../images/token-l1.webp" alt="">
+        <img class="u01-el e9" src="../images/token-l7.webp" alt="">
+        <img class="u01-el e10" src="../images/token-l5.webp" alt="">
+        <img class="u01-el pending" src="../images/token-l1.webp" alt="">
       </div>
 
       <div class="txt cream drop-hint">左右移动<br>松手投放</div>
 
       <div class="btn btn-cream shuffle-btn" id="u01Shuffle">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="shuffle-icon" src="../images/icon-shuffle.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="shuffle-icon" src="../images/icon-shuffle.webp" alt="">
         <span class="btn-label shuffle-label">重新排列 3/3</span>
       </div>
 
       <div class="u01-mask"></div>
       <div class="u01-dialog">
-        <img loading="lazy" class="u01-panel" src="../images/modal.webp" alt="">
+        <img class="u01-panel" src="../images/modal.webp" alt="">
         <div class="txt ink u01-dialog-title">解锁新图鉴</div>
-        <img loading="lazy" class="u01-unlock-token" id="u01UnlockToken" src="../images/object-l1.webp" alt="">
+        <img class="u01-unlock-token" id="u01UnlockToken" src="../images/object-l1.webp" alt="">
         <div class="txt ink u01-unlock-name" id="u01UnlockName">Lv.1 金铃</div>
         <div class="btn btn-red u01-continue" id="u01Continue">
-          <img loading="lazy" class="btn-base" src="../images/button-red.webp" alt="">
+          <img class="btn-base" src="../images/button-red.webp" alt="">
           <span class="btn-label">继续挑战</span>
         </div>
       </div>
@@ -354,21 +358,21 @@
     <!-- ============ C01 成绩结算 ============ -->
     <section class="page" id="page-C01" data-state="C01">
       <div class="home-top btn btn-cream" id="c01Home">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
-      <img loading="lazy" class="art-title" src="../images/title.webp" alt="好运合合乐">
+      <img class="art-title" src="../images/title.webp" alt="好运合合乐">
       <div class="txt cream result-subtitle">本局挑战完成</div>
-      <img loading="lazy" class="result-hero" id="c01Hero" src="../images/object-l9.webp" alt="">
+      <img class="result-hero" id="c01Hero" src="../images/object-l9.webp" alt="">
 
       <div class="txt cream result-score-label">本局积分</div>
       <div class="txt cream result-score" id="c01Score">0</div>
       <div class="txt cream result-max" id="c01Max">最高合成 1 级 · 金铃</div>
 
-      <img loading="lazy" class="result-icon-best" src="../images/icon-best.webp" alt="">
-      <img loading="lazy" class="result-icon-rank" src="../images/icon-rank.webp" alt="">
+      <img class="result-icon-best" src="../images/icon-best.webp" alt="">
+      <img class="result-icon-rank" src="../images/icon-rank.webp" alt="">
       <div class="txt cream best-label">个人最佳</div>
       <div class="txt cream best-value" id="c01Best">0</div>
       <div class="txt cream rank-label">当前排名</div>
@@ -377,16 +381,16 @@
       <div class="txt cream result-sync" id="c01Sync">本局成绩已同步</div>
 
       <div class="btn btn-cream result-btn result-btn-left" id="c01RankBtn">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
         <span class="btn-label">排行榜</span>
       </div>
       <div class="btn btn-red result-btn result-btn-right" id="c01Replay">
-        <img loading="lazy" class="btn-base" src="../images/button-red.webp" alt="">
+        <img class="btn-base" src="../images/button-red.webp" alt="">
         <span class="btn-label">再玩一次</span>
       </div>
 
       <div class="share-link" id="c01Share">
-        <img loading="lazy" class="share-icon" src="../images/icon-share.webp" alt="">
+        <img class="share-icon" src="../images/icon-share.webp" alt="">
         <span class="txt cream share-text">分享成绩</span>
       </div>
     </section>
@@ -394,21 +398,21 @@
     <!-- ============ C04 截止后本局结算 ============ -->
     <section class="page" id="page-C04" data-state="C04">
       <div class="home-top btn btn-cream" id="c04Home">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
-      <img loading="lazy" class="art-title" src="../images/title.webp" alt="好运合合乐">
+      <img class="art-title" src="../images/title.webp" alt="好运合合乐">
       <div class="txt cream result-subtitle">本局挑战完成</div>
-      <img loading="lazy" class="result-hero" id="c04Hero" src="../images/object-l9.webp" alt="">
+      <img class="result-hero" id="c04Hero" src="../images/object-l9.webp" alt="">
 
       <div class="txt cream result-score-label">本局积分</div>
       <div class="txt cream result-score" id="c04Score">0</div>
       <div class="txt cream result-max" id="c04Max">最高合成 1 级 · 金铃</div>
 
-      <img loading="lazy" class="result-icon-best" src="../images/icon-best.webp" alt="">
-      <img loading="lazy" class="result-icon-rank" src="../images/icon-rank.webp" alt="">
+      <img class="result-icon-best" src="../images/icon-best.webp" alt="">
+      <img class="result-icon-rank" src="../images/icon-rank.webp" alt="">
       <div class="txt cream best-label">个人最佳</div>
       <div class="txt cream best-value" id="c04Best">0</div>
       <div class="txt cream rank-label">当前排名</div>
@@ -417,16 +421,16 @@
       <div class="txt cream result-sync result-ended">活动已结束，本局不计入排行榜</div>
 
       <div class="btn btn-cream result-btn result-btn-left" id="c04RankBtn">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
         <span class="btn-label">排行榜</span>
       </div>
       <div class="btn btn-red result-btn result-btn-right" id="c04HomeBtn">
-        <img loading="lazy" class="btn-base" src="../images/button-red.webp" alt="">
+        <img class="btn-base" src="../images/button-red.webp" alt="">
         <span class="btn-label">返回首页</span>
       </div>
 
       <div class="share-link" id="c04Share">
-        <img loading="lazy" class="share-icon" src="../images/icon-share.webp" alt="">
+        <img class="share-icon" src="../images/icon-share.webp" alt="">
         <span class="txt cream share-text">分享成绩</span>
       </div>
     </section>
@@ -434,28 +438,28 @@
     <!-- ============ C02 排行榜 ============ -->
     <section class="page" id="page-C02" data-state="C02">
       <div class="home-top btn btn-cream" id="c02Home">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
       <div class="txt cream rank-title">好运排行榜</div>
 
       <div class="my-score" id="myScoreNoData">
-        <img loading="lazy" class="my-score-role" src="../images/object-l9.webp" alt="">
+        <img class="my-score-role" src="../images/object-l9.webp" alt="">
         <div class="txt cream my-score-label">我的成绩</div>
         <div class="txt cream no-score">暂无成绩</div>
         <div class="txt cream no-score-tip">完成挑战后记录个人最佳</div>
       </div>
       <div class="my-score" id="myScoreHasData" hidden>
-        <img loading="lazy" class="my-score-role" src="../images/object-l9.webp" alt="">
+        <img class="my-score-role" src="../images/object-l9.webp" alt="">
         <div class="txt cream my-score-label">我的成绩</div>
         <div class="txt cream my-rank" id="myRankText">第 1 名</div>
         <div class="txt cream my-best" id="myBestText">0 分</div>
         <div class="txt cream my-name" id="myNameText">好运小羊</div>
       </div>
 
-      <img loading="lazy" class="rank-panel" src="../images/panel-rank.webp" alt="">
+      <img class="rank-panel" src="../images/panel-rank.webp" alt="">
       <div class="rank-head"><span class="rh-rank">排名</span><span class="rh-name">昵称</span><span class="rh-score">积分</span></div>
       <div class="rank-viewport" id="rankViewport">
         <div class="rank-list" id="rankList"></div>
@@ -467,7 +471,7 @@
       <div class="txt cream rank-note note-2">同分时，先达到该成绩者优先</div>
 
       <div class="btn btn-red rank-start" id="c02Start">
-        <img loading="lazy" class="btn-base" src="../images/button-red.webp" alt="">
+        <img class="btn-base" src="../images/button-red.webp" alt="">
         <span class="btn-label">开始挑战</span>
       </div>
       <div class="txt cream rank-rules-link" id="c02Rules">排名与奖励说明</div>
@@ -476,8 +480,8 @@
     <!-- ============ C03 分享成绩 ============ -->
     <section class="page" id="page-C03" data-state="C03">
       <div class="home-top btn btn-cream" id="c03Home">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
@@ -485,10 +489,10 @@
       <div class="txt cream share-sub">长按海报，保存到手机</div>
 
       <div class="poster" id="poster">
-        <img loading="lazy" class="poster-bg" src="../images/poster.webp" alt="">
-        <img loading="lazy" class="poster-title" src="../images/title.webp" alt="好运合合乐">
+        <img class="poster-bg" src="../images/poster.webp" alt="">
+        <img class="poster-title" src="../images/title.webp" alt="好运合合乐">
         <div class="txt cream poster-name" id="posterName">好运小羊</div>
-        <img loading="lazy" class="poster-hero" id="posterHero" src="../images/object-l9.webp" alt="">
+        <img class="poster-hero" id="posterHero" src="../images/object-l9.webp" alt="">
         <div class="txt cream poster-score-label">本局积分</div>
         <div class="txt cream poster-score" id="posterScore">0</div>
         <div class="txt cream poster-max" id="posterMax">最高合成 1 级 · 金铃</div>
@@ -496,7 +500,7 @@
       </div>
 
       <div class="btn btn-red share-back" id="c03Back">
-        <img loading="lazy" class="btn-base" src="../images/button-red.webp" alt="">
+        <img class="btn-base" src="../images/button-red.webp" alt="">
         <span class="btn-label">返回成绩</span>
       </div>
     </section>
@@ -504,13 +508,13 @@
     <!-- ============ S03 详细规则 ============ -->
     <section class="page" id="page-RULES" data-state="S03-1">
       <div class="home-top btn btn-cream" id="rulesHome">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
-        <img loading="lazy" class="home-top-icon" src="../images/icon-home.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="../images/icon-home.webp" alt="">
         <span class="home-top-text">返回首页</span>
       </div>
 
       <div class="txt cream rules-title">活动规则</div>
-      <img loading="lazy" class="rules-panel" src="../images/panel-reading.webp" alt="">
+      <img class="rules-panel" src="../images/panel-reading.webp" alt="">
 
       <div class="rule-tabs">
         <div class="rule-tab active" id="tabRules1">玩法与积分</div>
@@ -548,7 +552,7 @@
       <div class="rule-thumb" id="ruleThumb"></div>
 
       <div class="btn btn-cream rules-ok" id="rulesOk">
-        <img loading="lazy" class="btn-base" src="../images/button-cream.webp" alt="">
+        <img class="btn-base" src="../images/button-cream.webp" alt="">
         <span class="btn-label">知道了</span>
       </div>
     </section>
@@ -557,5 +561,23 @@
   </div>
 </div>
 <script src="../js/game.js?v=20261217w"></script>
+<script>
+/* 资源加载中遮罩：所有图片/样式/脚本加载完成（window load）后淡出关闭；最长 15 秒兜底 */
+(function () {
+  var mask = document.getElementById('resMask');
+  if (!mask) return;
+  var closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    mask.style.opacity = '0';
+    mask.style.pointerEvents = 'none';
+    window.setTimeout(function () { if (mask.parentNode) mask.parentNode.removeChild(mask); }, 400);
+  }
+  if (document.readyState === 'complete') window.setTimeout(close, 120);
+  else window.addEventListener('load', function () { window.setTimeout(close, 120); });
+  window.setTimeout(close, 15000);
+})();
+</script>
 </body>
 </html>
