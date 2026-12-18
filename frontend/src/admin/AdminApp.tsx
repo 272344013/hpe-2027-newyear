@@ -869,11 +869,17 @@ function ScoresPage() {
 
 /* ---------------- 红包记录 ---------------- */
 type RedpackStats = {
-  claimed_count: number
-  claimed_amount_fen: number
-  issued_count: number
+  total_quota: number
+  used_quota: number
+  available_quota: number
+  allocated_count: number
+  allocated_amount_fen: number
+  unreceived_count: number
+  unreceived_amount_fen: number
   received_count: number
+  received_amount_fen: number
   failed_count: number
+  unbound_count: number
   tiers: { amount_fen: number; limit_count: number; issued_count: number; reserved_count: number; available: number }[]
 }
 type TierRow = { id: number; amount_fen: number; limit_count: number; issued_count: number; reserved_count: number; available: number }
@@ -1008,36 +1014,35 @@ function RedpacketsPage() {
     if (await runBatch('/api/admin/redpackets/clear', { method: 'DELETE' }, '')) { sel.clear(); load() }
   }
 
-  const limitTotal = tiers.reduce((s, t) => s + t.limit_count, 0)
-  const issuedTotal = tiers.reduce((s, t) => s + t.issued_count, 0)
-  const availableTotal = tiers.reduce((s, t) => s + t.available, 0)
-
   return (
     <section>
       {stats && (
         <>
           <h3 className="adm-subtitle">红包领取统计</h3>
-          <p className="adm-hint">实物奖与红包可兼得，统计为全部领取结果，不受下方列表分页影响。</p>
+          <p className="adm-hint">
+            统计口径：已分配 = 全部红包记录（含已解绑，分配即占用名额）；未领取 = 已分配但未到账；已领取 = 微信确认收款到账。
+            解绑只解除「一人一条」占用，不影响统计；删除记录才会回退名额与统计{stats.unbound_count > 0 ? `（当前已解绑 ${stats.unbound_count} 条）` : ''}。不受下方列表分页与筛选影响。
+          </p>
           <div className="adm-stats-cards">
             <div className="adm-stat-card">
-              <span className="adm-stat-card__label">已领取人数</span>
-              <b className="adm-stat-card__value">{stats.claimed_count}</b>
-              <span className="adm-stat-card__tip">有红包记录即已领取</span>
+              <span className="adm-stat-card__label">红包总数（总名额）</span>
+              <b className="adm-stat-card__value">{stats.total_quota}</b>
+              <span className="adm-stat-card__tip">已占用 {stats.used_quota} · 剩余 {stats.available_quota}</span>
             </div>
             <div className="adm-stat-card">
-              <span className="adm-stat-card__label">已领取金额</span>
-              <b className="adm-stat-card__value">¥{(stats.claimed_amount_fen / 100).toFixed(2)}</b>
-              <span className="adm-stat-card__tip">全部记录金额合计</span>
+              <span className="adm-stat-card__label">已分配</span>
+              <b className="adm-stat-card__value">{stats.allocated_count}</b>
+              <span className="adm-stat-card__tip">分配金额 ¥{(stats.allocated_amount_fen / 100).toFixed(2)}</span>
             </div>
             <div className="adm-stat-card">
-              <span className="adm-stat-card__label">红包总名额 / 已发 / 剩余</span>
-              <b className="adm-stat-card__value">{limitTotal}</b>
-              <span className="adm-stat-card__tip">已发 {issuedTotal} · 剩余 {availableTotal}</span>
+              <span className="adm-stat-card__label">未领取</span>
+              <b className="adm-stat-card__value">{stats.unreceived_count}</b>
+              <span className="adm-stat-card__tip">未领取金额 ¥{(stats.unreceived_amount_fen / 100).toFixed(2)} · 发放失败 {stats.failed_count}</span>
             </div>
             <div className="adm-stat-card">
-              <span className="adm-stat-card__label">发放失败</span>
-              <b className="adm-stat-card__value">{stats.failed_count}</b>
-              <span className="adm-stat-card__tip">到账确认 {stats.received_count} 人</span>
+              <span className="adm-stat-card__label">已领取</span>
+              <b className="adm-stat-card__value">{stats.received_count}</b>
+              <span className="adm-stat-card__tip">已领取金额 ¥{(stats.received_amount_fen / 100).toFixed(2)}</span>
             </div>
           </div>
         </>

@@ -263,14 +263,19 @@ def list_redpackets(
     total = q.count()
     rows = q.order_by(RedPacket.id.desc()).offset((page - 1) * size).limit(size).all()
 
-    # 已领取统计（全量口径，不受分页影响）
+    # 统计口径（全量，不受分页/筛选影响）：
+    #   总数 = 档位名额合计；已分配 = 全部红包记录（含已解绑，分配即占用名额）；
+    #   未领取 = 已分配但未到账；已领取 = 微信确认收款到账。
+    #   解绑只解除「一人一条」占用、方便重复领取，不改变统计；只有删除记录才回退名额与统计。
     from sqlalchemy import func as _func
+    _recv = RedPacket.status == "received"
     stat = db.query(
         _func.count(RedPacket.id),
         _func.coalesce(_func.sum(RedPacket.amount_fen), 0),
-        _func.count().filter(RedPacket.status.in_(("succeeded", "received"))),
-        _func.count().filter(RedPacket.status == "received"),
-        _func.count().filter(RedPacket.status == "failed"),
+        _func.count(RedPacket.id).filter(_recv),
+        _func.coalesce(_func.sum(RedPacket.amount_fen).filter(_recv), 0),
+        _func.count(RedPacket.id).filter(RedPacket.status == "failed"),
+        _func.count(RedPacket.id).filter(RedPacket.unbound.is_(True)),
     ).one()
     tiers = db.query(RedpackTier).order_by(RedpackTier.id).all()
     tier_stat = [
@@ -283,17 +288,25 @@ def list_redpackets(
         }
         for t in tiers
     ]
+    allocated_count = int(stat[0] or 0)
+    received_count = int(stat[2] or 0)
     return {
         "total": total, "page": page, "size": size,
         "mode": settings.REDPACK_MODE,
         "provider": settings.REDPACK_PROVIDER,
         "provider_cn": PROVIDER_CN.get(settings.REDPACK_PROVIDER, settings.REDPACK_PROVIDER),
         "stats": {
-            "claimed_count": int(stat[0] or 0),                 # 已领取（有记录即已领）
-            "claimed_amount_fen": int(stat[1] or 0),            # 已领取总金额
-            "issued_count": int(stat[2] or 0),                  # 已发放成功
-            "received_count": int(stat[3] or 0),                # 确认到账
-            "failed_count": int(stat[4] or 0),                  # 发放失败
+            "total_quota": sum(int(t.limit_count) for t in tiers),      # 红包总名额
+            "used_quota": sum(int(t.issued_count) + int(t.reserved_count) for t in tiers),  # 已占用名额
+            "available_quota": sum(max(0, int(t.limit_count) - int(t.issued_count) - int(t.reserved_count)) for t in tiers),
+            "allocated_count": allocated_count,                          # 已分配（未解绑）
+            "allocated_amount_fen": int(stat[1] or 0),                   # 已分配金额
+            "unreceived_count": max(0, allocated_count - received_count),  # 已分配未领取
+            "unreceived_amount_fen": max(0, int(stat[1] or 0) - int(stat[3] or 0)),
+            "received_count": received_count,                            # 已领取（到账）
+            "received_amount_fen": int(stat[3] or 0),                    # 已领取金额
+            "failed_count": int(stat[4] or 0),                           # 发放失败（未解绑）
+            "unbound_count": int(stat[5] or 0),                          # 已解绑历史记录
             "tiers": tier_stat,
         },
         "list": [
