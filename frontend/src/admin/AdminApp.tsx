@@ -197,7 +197,6 @@ function LoginPage({ onLogin }: { onLogin: (name: string) => void }) {
         </label>
         {err && <p className="adm-alert adm-alert--err">{err}</p>}
         <button className="adm-btn adm-login__btn" disabled={busy}>{busy ? '登录中…' : '登录'}</button>
-        <div className="adm-login__foot">默认账号 admin / admin123，登录后请修改密码</div>
       </form>
     </div>
   )
