@@ -6,16 +6,18 @@
   var STAGE_W = 940, STAGE_H = 1672;
 
   var LEVELS = [
-    { n: 1, name: '金铃', w: 70 },
-    { n: 2, name: '福包', w: 100 },
-    { n: 3, name: '元宝', w: 135 },
-    { n: 4, name: '锦囊', w: 170 },
-    { n: 5, name: '初喜羊', w: 210 },
-    { n: 6, name: '迎春羊', w: 255 },
-    { n: 7, name: '招财羊', w: 305 },
-    { n: 8, name: '福运满堂羊', w: 360 }
+    { n: 1, name: '金铃', w: 170 },
+    { n: 2, name: '福包', w: 204 },
+    { n: 3, name: '元宝', w: 245 },
+    { n: 4, name: '锦囊', w: 294 },
+    { n: 5, name: '初喜羊', w: 352 },
+    { n: 6, name: '迎春羊', w: 423 },
+    { n: 7, name: '招财羊', w: 508 },
+    { n: 8, name: '福运满堂羊', w: 609 }
   ];
   var COLLISION_RATIO = 0.4921875;            // 504 / 1024
+  var TOKEN_SCALE = 1;                        // 元素整体缩放（尺寸已按级别直接写在 LEVELS 里）
+  var LARGE_SCALE = 1;                        // 6~7 级额外缩放（已并入 LEVELS，保留为 1）
   var MERGE_POINTS = [0, 0, 2, 4, 8, 16, 32, 64, 128];
   var MAX_SHUFFLE = 3;
   var STORAGE_BEST = 'hpe2027_best';
@@ -600,7 +602,10 @@
     tokenImgs: [],
     dragging: false,
     age: 0,
-    thrown: 0
+    thrown: 0,
+    lastDropLevel: 0,
+    spawnGap: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    recentSpawns: []
   };
 
   /* 局面快照：内嵌模式下刷新页面后恢复到暂停层，进度不丢 */
@@ -613,7 +618,8 @@
         }),
         score: game.score, maxLevel: game.maxLevel, shuffleLeft: game.shuffleLeft,
         thrown: game.thrown, roundId: game.roundId, pending: game.pending,
-        pendingX: game.pendingX, age: game.age
+        pendingX: game.pendingX, age: game.age, lastDropLevel: game.lastDropLevel,
+        spawnGap: game.spawnGap, recentSpawns: game.recentSpawns
       }));
     } catch (e) { /* ignore */ }
   }
@@ -644,14 +650,18 @@
     game.pending = s.pending || { level: randLevel(), x: WORLD.left + 120 };
     game.pendingX = s.pendingX || 470;
     game.age = s.age || 0;
+    game.lastDropLevel = s.lastDropLevel || 0;
+    game.spawnGap = Array.isArray(s.spawnGap) ? s.spawnGap.slice(0, 9) : [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    while (game.spawnGap.length < 9) game.spawnGap.push(0);
+    game.recentSpawns = Array.isArray(s.recentSpawns) ? s.recentSpawns.slice(-2) : [];
     game.cooldown = 0; game.overflow = 0; game.ended = false; game.dragging = false;
     game.paused = true;
     updateHud(); updateGuide();
     return true;
   }
 
-  function radiusOf(level) { return LEVELS[level - 1].w * COLLISION_RATIO; }
-  function widthOf(level) { return LEVELS[level - 1].w; }
+  function radiusOf(level) { return widthOf(level) * COLLISION_RATIO; }
+  function widthOf(level) { return LEVELS[level - 1].w * TOKEN_SCALE * (level >= 6 ? LARGE_SCALE : 1); }
 
   function ensureTokens() {
     if (game.loading) return game.loading;
@@ -678,13 +688,16 @@
     game.maxLevel = 1;
     game.roundId = Date.now() + '-' + Math.random().toString(36).slice(2, 10);
     game.shuffleLeft = MAX_SHUFFLE;
+    game.age = 0;
+    game.lastDropLevel = 0;
+    game.spawnGap = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    game.recentSpawns = [];
     game.pending = { level: randLevel(), x: WORLD.left + 120 };
     game.pendingX = 470;
     game.paused = false;
     game.ended = false;
     game.cooldown = 0;
     game.overflow = 0;
-    game.age = 0;
     game.thrown = 0;
     game.dragging = false;
     clearSnapshot();
@@ -693,11 +706,73 @@
     if (seed) seedPreviewBodies();
   }
 
+  /* 投放池分三阶段：按最高合成等级解锁；局内时间兜底推进，防止故意慢玩拖延。
+     Suika（合成大西瓜）式偏斜：强烈偏向最小级，只出 1~3 级，2、3 级少量，
+     想要大羊只能靠 1~3 级逐级合上去。数值为相对权重，抽样前按盘面同级数量调整后归一化。 */
+  var SPAWN_POOLS = [
+    { 1: 65, 2: 28, 3: 7 },                                   // 开局：最高合成 ≤2 级
+    { 1: 65, 2: 28, 3: 7 },                                   // 中期：最高合成 3~4 级，仍只出 1~3 级
+    { 1: 60, 2: 30, 3: 10 }                                   // 后期：最高合成 ≥5 级，2、3 级略多
+  ];
+  var SPAWN_TIME_STEP = 30;     // 每 30 秒时间推进一档（60 秒进中期，120 秒进后期）
+  /* 高等级投放间隔（单位：次投放）：投放该等级后，需间隔 N 次投放才可能再次出现，避免高级块成对刷出 */
+  var SPAWN_GAP = [0, 0, 0, 0, 6, 10, 12, 0, 0];
+
+  function spawnStage() {
+    var lvl = game.maxLevel || 1;
+    var byTime = 1 + Math.floor((game.age || 0) / SPAWN_TIME_STEP);
+    if (byTime > lvl) lvl = byTime;
+    if (lvl <= 2) return 0;
+    if (lvl <= 4) return 1;
+    return 2;
+  }
+
   function randLevel() {
-    var r = Math.random();
-    if (r < 0.52) return 1;
-    if (r < 0.85) return 2;
-    return 3;
+    var stage = spawnStage();
+    var pool = SPAWN_POOLS[stage];
+    var counts = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (var i = 0; i < game.bodies.length; i++) {
+      var b = game.bodies[i];
+      if (!b.dead && b.level >= 1 && b.level < 8) counts[b.level]++;
+    }
+    var levels = [], weights = [], total = 0, highSum = 0;
+    for (var key in pool) {
+      if (!Object.prototype.hasOwnProperty.call(pool, key)) continue;
+      var lv = parseInt(key, 10), w = pool[key];
+      if (stage > 0) {
+        /* 盘上同级越多权重越低：≥1 个 ×0.7、≥2 个 ×0.35、≥4 个 ×0.1
+           （不做“最近两次不出同款”的强惩罚，保持 Suika 式 1 级偏斜，让盘面自然堆满） */
+        if (counts[lv] >= 4) w *= 0.1;
+        else if (counts[lv] >= 2) w *= 0.35;
+        else if (counts[lv] >= 1) w *= 0.7;
+        /* 高等级投放间隔未到则本次不投放 */
+        if (game.spawnGap && game.spawnGap[lv] > 0) w = 0;
+        /* 高级块（≥4 级）总占比封顶 5%，避免小级被压后高级块反而刷屏 */
+        if (lv >= 4) highSum += w;
+      }
+      levels.push(lv); weights.push(w); total += w;
+    }
+    if (total <= 0) return 1;
+    if (stage > 0 && highSum > 0) {
+      var lowSum = total - highSum;
+      /* 让高级块占最终总权重的 5%：high' = 0.05*(lowSum + high') */
+      var highCap = lowSum * 0.05 / 0.95;
+      if (highSum > highCap) {
+        var k = highCap / highSum;
+        total = 0;
+        for (var hi = 0; hi < levels.length; hi++) {
+          if (levels[hi] >= 4) weights[hi] *= k;
+          total += weights[hi];
+        }
+      }
+    }
+    if (total <= 0) return 1;
+    var r = Math.random() * total, acc = 0;
+    for (var j = 0; j < levels.length; j++) {
+      acc += weights[j];
+      if (r <= acc) return levels[j];
+    }
+    return levels[levels.length - 1];
   }
 
   function makeBody(level, x, y, vx, vy) {
@@ -793,7 +868,15 @@
     b.fresh = true;
     game.bodies.push(b);
     game.thrown++;
-    game.cooldown = 0.34;
+    game.cooldown = 0.28;
+    game.lastDropLevel = level;
+    /* 高等级投放间隔：先递减已有间隔，再把刚投出的等级写入间隔 */
+    for (var gi = 0; gi < game.spawnGap.length; gi++) {
+      if (game.spawnGap[gi] > 0) game.spawnGap[gi]--;
+    }
+    game.spawnGap[level] = SPAWN_GAP[level] || 0;
+    game.recentSpawns.push(level);
+    if (game.recentSpawns.length > 2) game.recentSpawns.shift();
     game.pending = { level: randLevel(), x: x };
     saveSnapshot();
     updateGuide();
