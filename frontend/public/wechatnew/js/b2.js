@@ -476,6 +476,13 @@
     });
   }
 
+  /* 领红包资格：完成过一场游戏 且 在红包开放时间内。
+     redpackSt 未加载时不拦截（交给后端兜底），加载后按真实状态判断 */
+  function claimBlocked() {
+    if (!redpackSt) return false;
+    return !redpackSt.has_played || redpackSt.redpack_phase !== 'ongoing';
+  }
+
   /* data-when：unclaimed / claimed / agreed / unagreed
      claimed/unclaimed 一律按「是否已领取」判断（未分配、已分配未领取都算未领取） */
   function paintWhen() {
@@ -495,6 +502,20 @@
     var pkt = B2.packet();
     $$('[data-amount]').forEach(function (el) {
       el.textContent = B2.money(pkt && pkt.amount ? pkt.amount : '0');
+    });
+    /* 首页 / 红包页「领取红包」按钮：不满足条件时换成与已领取同款灰底图，文字仍为「领取红包」 */
+    var blocked = claimBlocked();
+    [['claim-home', 'btn-claim-03.webp', 'btn-claimed-03.webp'],
+     ['claim', 'btn-claim-07.webp', 'btn-claimed-07.webp']].forEach(function (cfg) {
+      var btn = $('.b2-btn[data-act="' + cfg[0] + '"]');
+      if (!btn) return;
+      var img = $('img', btn);
+      if (img) {
+        var want = '../images/b2/' + (blocked ? cfg[2] : cfg[1]);
+        if (img.getAttribute('src') !== want) img.setAttribute('src', want);
+      }
+      if (blocked) btn.classList.add('is-gray');
+      else btn.classList.remove('is-gray');
     });
   }
 
@@ -596,9 +617,9 @@
     if (basePage === '04') paintAddress();
     if (basePage === '02') paintLogin();
     if (basePage === '10') paintRules(name);
-    if (basePage === '07' || basePage === '08') {
-      loadRedpackStatus();
-      maybeWxAuth();   /* 进红包页兜底：已登录但还没绑微信的会话自动授权 */
+    if (basePage === '03' || basePage === '07' || basePage === '08') {
+      loadRedpackStatus();   /* 首页也要刷新：玩完游戏回来要更新 has_played / 红包时间状态 */
+      if (basePage === '07' || basePage === '08') maybeWxAuth();   /* 进红包页兜底：已登录但还没绑微信的会话自动授权 */
     }
 
     if (name === '08A') {
@@ -775,14 +796,19 @@
   function handleWxCode() {
     var code = new URLSearchParams(window.location.search).get('code');
     if (!code || !window.localStorage.getItem(TOKEN_KEY)) return false;
-    api('/api/h5/wechat/exchange', { method: 'POST', body: { code: code }     }).then(function (d) {
+    window.__hpeWxExchange = api('/api/h5/wechat/exchange', { method: 'POST', body: { code: code }     }).then(function (d) {
       var u = B2.user() || {};
       u.openid = d.openid;
       u.openid_appid = d.openid_appid || '';
       u.wx_appid = d.openid_appid || u.wx_appid || '';
       B2.setUser(u);
       try { window.sessionStorage.removeItem('hpe2027_wxauth_tried'); } catch (e) {}
-    }).catch(function () {}).then(function () {
+    }).catch(function (e) {
+      /* 换 openid 失败（code 失效 / 网络等）：延迟提示，避开加载遮罩 */
+      try { window.sessionStorage.removeItem('hpe2027_pending_claim'); } catch (err) {}
+      var msg = e && e.message ? e.message : '微信授权失败';
+      window.setTimeout(function () { B2.toast(msg); }, 1500);
+    }).then(function () {
       try { window.history.replaceState({}, '', '/wechatnew/b2/index.html' + (window.location.hash || '')); } catch (e) {}
     });
     return true;
@@ -791,7 +817,7 @@
   /* 微信内自动网页授权：当前公众号下没有 openid 就自动获取。
      判断口径——服务端返回当前生效公众号 wx_appid，用户记录里存 openid_appid（该 openid 属于哪个公众号）。
      只有 openid 存在且 openid_appid === wx_appid 才算「本公众号已获取」，否则自动重新授权。 */
-  function maybeWxAuth() {
+  function maybeWxAuth(force) {
     var u = B2.user();
     if (!u) return;
     var curAppid = u.wx_appid || '';
@@ -800,13 +826,17 @@
     /* 回调已带 code 时不再跳（handleWxCode 正在处理），这是唯一的防循环条件 */
     if (new URLSearchParams(window.location.search).get('code')) return;
     if (!/MicroMessenger/i.test(navigator.userAgent)) return;
-    /* 本次会话已自动授权过一次仍没绑上（如 code 失效/微信已绑别的账号）：不再循环跳转 */
-    try {
-      if (window.sessionStorage.getItem('hpe2027_wxauth_tried') === '1') return;
-    } catch (e) {}
+    /* 防循环：60 秒内已自动授权过一次仍没绑上（如 code 失效）就不再连续跳转；
+       超过 60 秒（用户手动刷新/重进）允许重试；force=true（领取遇到未绑定微信）立即重试 */
+    if (!force) {
+      try {
+        var triedAt = parseInt(window.sessionStorage.getItem('hpe2027_wxauth_tried') || '0', 10);
+        if (triedAt && Date.now() - triedAt < 60000) return;
+      } catch (e) {}
+    }
     api('/api/h5/wechat/authorize-url').then(function (d) {
       if (!d || !d.url) return;
-      try { window.sessionStorage.setItem('hpe2027_wxauth_tried', '1'); } catch (e) {}
+      try { window.sessionStorage.setItem('hpe2027_wxauth_tried', String(Date.now())); } catch (e) {}
       /* 微信 OAuth 必须顶层跳转：内嵌时交给外层 H5App */
       if (window.parent !== window) {
         tellParent('hpe2027:wxauth', { url: d.url });
@@ -1137,7 +1167,15 @@
       });
     }).catch(function (e) {
       claiming = false;
-      B2.toast(e && e.message ? e.message : '领取失败');
+      var msg = e && e.message ? e.message : '领取失败';
+      /* 未绑定微信：自动重新触发一次授权，授权回来后自动继续领取 */
+      if (msg.indexOf('未绑定微信') >= 0 && /MicroMessenger/i.test(navigator.userAgent)) {
+        try { window.sessionStorage.setItem('hpe2027_pending_claim', '1'); } catch (err) {}
+        B2.toast('正在重新获取微信授权…');
+        maybeWxAuth(true);
+        return;
+      }
+      B2.toast(msg);
       loadRedpackStatus();
     });
   }
@@ -1231,9 +1269,17 @@
     },
     rank: function () { openGame('C02'); },
     profile: function () { go('04'); },
-    'claim-home': function () { go('07'); },
+    'claim-home': function () {
+      /* 未完成游戏 / 不在红包开放时间：按钮是灰的，点了弹「排名与奖励」规则，知道了回首页 */
+      if (claimBlocked()) { rulesFrom = '03'; go('10B'); return; }
+      go('07');
+    },
     'claimed-home': function () { go('08'); },
-    claim: claimPacket,
+    claim: function () {
+      /* 不满足领取条件：弹「排名与奖励」规则，知道了回红包页 */
+      if (claimBlocked()) { rulesFrom = current === '07' ? '07' : '03'; go('10B'); return; }
+      claimPacket();
+    },
     receive: receivePacket,
     'claimed-tip': function () { },
     /* 07/08 的「领取规则」也统一进活动规则页（排名与奖励），知道了回到原页 */
@@ -1399,13 +1445,24 @@
     /* 先显示加载页，再恢复会话/拉后端状态，最后决定落点 */
     replace('01');
     var hasWxCode = handleWxCode();
-    Promise.all([restoreSession(), loadStatus(), loadRules()]).then(function (res) {
+    Promise.all([restoreSession(), loadStatus(), loadRules(), window.__hpeWxExchange || Promise.resolve()]).then(function (res) {
       var logged = !!res[0];
       fillText();
       if (logged) maybeWxAuth();
       /* 登录后立即同步红包状态：服务端无记录则清掉本机旧缓存，避免首页一直显示"已领取" */
       return logged ? loadRedpackStatus() : null;
     }).then(function () {
+      /* 授权兜底回来：openid 已拿到，自动回到红包页继续刚才被拦下的领取 */
+      try {
+        if (window.sessionStorage.getItem('hpe2027_pending_claim') === '1') {
+          window.sessionStorage.removeItem('hpe2027_pending_claim');
+          var uu = B2.user();
+          if (uu && uu.openid) {
+            go('07');
+            window.setTimeout(claimPacket, 600);
+          }
+        }
+      } catch (e) {}
       /* 加载页动画跑完后由 runLoading 决定跳 02/03/12 */
       markReady();
     });

@@ -4,6 +4,7 @@
 后续微信授权版：/api/h5/login 改为接收 openid（公众号网页授权 code 换取），
 本路由的用户匹配逻辑可直接复用。
 """
+import logging
 import re
 from datetime import datetime
 from urllib.parse import quote
@@ -18,6 +19,8 @@ from ..database import get_db
 from ..deps import get_current_user
 from ..models import H5User, LoginLog
 from ..security import create_access_token
+
+logger = logging.getLogger("hpe.wechat")
 
 router = APIRouter(prefix="/api/h5", tags=["h5-auth"])
 
@@ -146,12 +149,11 @@ def wechat_exchange(body: CodeIn, user: H5User = Depends(get_current_user), db: 
     data = resp.json()
     openid = data.get("openid")
     if not openid:
+        logger.warning("wechat oauth exchange failed user=%s resp=%s", user.id, data)
         raise HTTPException(400, f"微信授权失败：{data.get('errmsg') or data}")
-    # 若该微信已绑定到其他账号，拒绝并明确提示
-    bound = db.query(H5User).filter(H5User.openid == openid, H5User.id != user.id).first()
-    if bound is not None:
-        raise HTTPException(400, "该微信已绑定其他账号，请联系管理员")
+    # 不限制同一微信绑定多个账号（方便测试：一个微信可登录多个 EID 账号）
     user.openid = openid
     user.openid_appid = settings.WX_APPID   # 记录该 openid 属于哪个公众号
     db.commit()
+    logger.info("wechat openid bound: user=%s openid=%s", user.id, openid)
     return {"openid": openid, "openid_appid": settings.WX_APPID}
