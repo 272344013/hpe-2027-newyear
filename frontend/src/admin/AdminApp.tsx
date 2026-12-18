@@ -70,7 +70,7 @@ const NAV: { to: string; label: string; icon: string; group: string; title: stri
   { to: 'daily', label: '一键日报', icon: '📰', group: '活动管理', title: '一键日报', desc: '按客户模板自动填入数据，生成文案并一键复制' },
   { to: 'redpackets', label: '红包记录', icon: '🧧', group: '活动管理', title: '红包记录', desc: '现金红包发放明细与状态' },
   { to: 'wxlogs', label: '接口日志', icon: '📡', group: '系统设置', title: '微信接口日志', desc: '微信红包/转账接口每次调用的请求与完整响应' },
-  { to: 'time-config', label: '活动时间配置', icon: '⏰', group: '系统设置', title: '活动时间配置', desc: '活动、游戏、红包领取三组起止时间；游戏成绩按结算时间判定是否计榜' },
+  { to: 'activity-config', label: '活动配置', icon: '⏰', group: '系统设置', title: '活动配置', desc: '活动、游戏、红包领取三组时间配置，红包档位配置与数据清理' },
   { to: 'password', label: '修改密码', icon: '🔑', group: '系统设置', title: '修改密码', desc: '修改当前管理员账号密码' },
 ]
 
@@ -147,8 +147,10 @@ export default function AdminApp() {
             <Route path="daily" element={<DailyPage />} />
             <Route path="redpackets" element={<RedpacketsPage />} />
             <Route path="wxlogs" element={<WxLogsPage />} />
-            <Route path="time-config" element={<TimeConfigPage />} />
+            <Route path="activity-config" element={<ActivityConfigPage />} />
+            <Route path="time-config" element={<Navigate to="/admin/activity-config" replace />} />
             <Route path="password" element={<PasswordPage />} />
+            <Route path="data-clean" element={<Navigate to="/admin/activity-config" replace />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </div>
@@ -378,25 +380,35 @@ function UsersPage() {
 
   return (
     <section>
-      <div className="adm-filters">
-        <input className="adm-input" placeholder="搜索 EID/邮箱/昵称/姓名/手机号/省市" value={keyword}
-          onChange={(e) => { setKeyword(e.target.value); setPage(1) }} />
-        <label className="adm-btn adm-btn--ghost">
-          批量导入 (xlsx/csv)
-          <input type="file" accept=".xlsx,.xlsm,.csv" hidden
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = '' }} />
-        </label>
-        <button className="adm-btn adm-btn--ghost" onClick={() => download('/api/admin/users/template', '用户导入模板.csv').catch((e) => alert(e.message))}>
-          下载导入模板
-        </button>
-        <button className="adm-btn adm-btn--ghost" onClick={async () => {
-          try { await download(`/api/admin/users/export?keyword=${encodeURIComponent(keyword)}`, '用户名单.csv') }
-          catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
-        }}>导出名单</button>
-        <button className="adm-btn"
-          onClick={() => { setEditing(null); setForm(emptyForm); setFormOpen(true) }}>
-          + 新增用户
-        </button>
+      {/* 查询筛选：与红包记录一致的筛选卡片（标签在上、控件在下，底部右侧操作） */}
+      <div className="adm-card adm-rp-filters">
+        <div className="adm-rp-grid">
+          <div className="adm-rp-field adm-rp-field--span2">
+            <span className="adm-rp-filter-label">关键词</span>
+            <input className="adm-input" placeholder="搜索 EID/邮箱/昵称/姓名/手机号/省市" value={keyword}
+              onChange={(e) => { setKeyword(e.target.value); setPage(1) }} />
+          </div>
+        </div>
+        <div className="adm-rp-foot" style={{ justifyContent: 'flex-end' }}>
+          <div className="adm-rp-actions">
+            <label className="adm-btn adm-btn--ghost">
+              批量导入 (xlsx/csv)
+              <input type="file" accept=".xlsx,.xlsm,.csv" hidden
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = '' }} />
+            </label>
+            <button className="adm-btn adm-btn--ghost" onClick={() => download('/api/admin/users/template', '用户导入模板.csv').catch((e) => alert(e.message))}>
+              下载导入模板
+            </button>
+            <button className="adm-btn adm-btn--ghost" onClick={async () => {
+              try { await download(`/api/admin/users/export?keyword=${encodeURIComponent(keyword)}`, '用户名单.csv') }
+              catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
+            }}>导出名单</button>
+            <button className="adm-btn"
+              onClick={() => { setEditing(null); setForm(emptyForm); setFormOpen(true) }}>
+              + 新增用户
+            </button>
+          </div>
+        </div>
       </div>
       <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="用户" />
       {msg && <p className={msgOk ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{msg}</p>}
@@ -553,25 +565,43 @@ function LoginLogsPage() {
 
   return (
     <section>
-      <div className="adm-filters">
-        <input className="adm-input" placeholder="搜索 EID/姓名/邮箱" value={keyword}
-          onChange={(e) => { setKeyword(e.target.value); setPage(1) }} style={{ width: 220 }} />
-        <input className="adm-input" type="date" value={dateFrom}
-          onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} aria-label="开始日期" />
-        <input className="adm-input" type="date" value={dateTo}
-          onChange={(e) => { setDateTo(e.target.value); setPage(1) }} aria-label="结束日期" />
-        <select className="adm-input" style={{ width: 130 }} value={firstFilter}
-          onChange={(e) => { setFirstFilter(e.target.value); setPage(1) }} aria-label="是否首次">
-          <option value="">全部记录</option>
-          <option value="1">仅首次访问</option>
-          <option value="0">仅非首次</option>
-        </select>
-        <button className="adm-btn adm-btn--ghost" onClick={async () => {
-          const p = new URLSearchParams({ keyword, date_from: dateFrom, date_to: dateTo })
-          if (firstFilter !== '') p.set('is_first', firstFilter)
-          try { await download(`/api/admin/login-logs/export?${p.toString()}`, '登录记录.csv') }
-          catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
-        }}>导出</button>
+      <div className="adm-card adm-rp-filters">
+        <div className="adm-rp-grid">
+          <div className="adm-rp-field adm-rp-field--span2">
+            <span className="adm-rp-filter-label">关键词</span>
+            <input className="adm-input" placeholder="搜索 EID/姓名/邮箱" value={keyword}
+              onChange={(e) => { setKeyword(e.target.value); setPage(1) }} />
+          </div>
+          <div className="adm-rp-field adm-rp-field--span2">
+            <span className="adm-rp-filter-label">登录时间</span>
+            <div className="adm-rp-range">
+              <input className="adm-input" type="date" value={dateFrom}
+                onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} aria-label="开始日期" />
+              <span className="adm-rp-sep">至</span>
+              <input className="adm-input" type="date" value={dateTo}
+                onChange={(e) => { setDateTo(e.target.value); setPage(1) }} aria-label="结束日期" />
+            </div>
+          </div>
+          <div className="adm-rp-field">
+            <span className="adm-rp-filter-label">是否首次</span>
+            <select className="adm-input" value={firstFilter}
+              onChange={(e) => { setFirstFilter(e.target.value); setPage(1) }} aria-label="是否首次">
+              <option value="">全部记录</option>
+              <option value="1">仅首次访问</option>
+              <option value="0">仅非首次</option>
+            </select>
+          </div>
+        </div>
+        <div className="adm-rp-foot" style={{ justifyContent: 'flex-end' }}>
+          <div className="adm-rp-actions">
+            <button className="adm-btn adm-btn--ghost" onClick={async () => {
+              const p = new URLSearchParams({ keyword, date_from: dateFrom, date_to: dateTo })
+              if (firstFilter !== '') p.set('is_first', firstFilter)
+              try { await download(`/api/admin/login-logs/export?${p.toString()}`, '登录记录.csv') }
+              catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
+            }}>导出</button>
+          </div>
+        </div>
       </div>
       <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="登录记录" />
       <div className="adm-table-wrap">
@@ -1011,10 +1041,6 @@ function RedpacketsPage() {
 
   const [providerCn, setProviderCn] = useState('')
   const [stats, setStats] = useState<RedpackStats | null>(null)
-  const [tiers, setTiers] = useState<TierRow[]>([])
-  const [amountInputs, setAmountInputs] = useState<Record<number, string>>({})
-  const [tierMsg, setTierMsg] = useState('')
-  const [tierBusy, setTierBusy] = useState(false)
 
   const load = useCallback(async () => {
     // 先同步微信侧真实领取状态（只查非终态记录），失败不阻塞列表展示
@@ -1031,61 +1057,9 @@ function RedpacketsPage() {
     }>(`/api/admin/redpackets?${q.toString()}`)
     setList(data.list); setTotal(data.total); setMode(data.mode); setProviderCn(data.provider_cn)
     if (data.stats) setStats(data.stats)
-    const td = await api<{ tiers: TierRow[] }>('/api/admin/redpackets/tiers')
-    setTiers(td.tiers)
-    const amt: Record<number, string> = {}
-    td.tiers.forEach((t) => { amt[t.id] = (t.amount_fen / 100).toFixed(2) })
-    setAmountInputs(amt)
   }, [page, dateFrom, dateTo, allocateStatus, receiveStatus, amountMin, amountMax, actualMin, actualMax])
 
   useEffect(() => { load() }, [load])
-
-  const saveTiers = async () => {
-    setTierBusy(true); setTierMsg('')
-    const payload = tiers.map((t) => ({
-      id: t.id,
-      amount_fen: Math.round(parseFloat(amountInputs[t.id] || '0') * 100),
-      limit_count: t.limit_count,
-    }))
-    try {
-      await api('/api/admin/redpackets/tiers', { method: 'PUT', body: { tiers: payload } })
-      setTierMsg('保存成功，H5 端抽档立即按新配置生效')
-      await load()
-    } catch (e) { setTierMsg(e instanceof Error ? e.message : '保存失败') }
-    finally { setTierBusy(false) }
-  }
-
-  const addTier = async () => {
-    const amt = window.prompt('新增档位金额（元），例如 19.88：', '')
-    if (amt === null) return
-    const amount = parseFloat(amt)
-    if (!amount || amount <= 0) { setTierMsg('金额必须大于 0'); return }
-    const cnt = window.prompt('发放数量上限（个），例如 100：', '100')
-    if (cnt === null) return
-    const limit = parseInt(cnt, 10)
-    if (isNaN(limit) || limit < 0) { setTierMsg('数量必须是非负整数'); return }
-    setTierBusy(true); setTierMsg('')
-    try {
-      await api('/api/admin/redpackets/tiers', {
-        method: 'POST',
-        body: { amount_fen: Math.round(amount * 100), limit_count: limit },
-      })
-      setTierMsg(`新增档位 ¥${amount.toFixed(2)} 成功`)
-      await load()
-    } catch (e) { setTierMsg(e instanceof Error ? e.message : '新增失败') }
-    finally { setTierBusy(false) }
-  }
-
-  const deleteTier = async (t: TierRow) => {
-    if (!window.confirm(`确认删除档位 ¥${(t.amount_fen / 100).toFixed(2)}？仅当该档位无发放/预占记录时可删除。`)) return
-    setTierBusy(true); setTierMsg('')
-    try {
-      await api(`/api/admin/redpackets/tiers/${t.id}`, { method: 'DELETE' })
-      setTierMsg('档位已删除')
-      await load()
-    } catch (e) { setTierMsg(e instanceof Error ? e.message : '删除失败') }
-    finally { setTierBusy(false) }
-  }
 
   const statusBadge = (r: RedpackRow) => {
     let badge: React.ReactNode
@@ -1158,42 +1132,7 @@ function RedpacketsPage() {
         </>
       )}
 
-      {/* 红包档位配置 与 各档领取明细：左右并排（先配置，后明细） */}
-      <div className="adm-rp-two-col">
-      <div className="adm-card adm-config-card">
-        <div className="adm-config-head">
-          <h3 style={{ marginBottom: 0 }}>红包档位配置</h3>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className="adm-btn" onClick={addTier} disabled={tierBusy}>新增档位</button>
-            <button className="adm-btn" onClick={saveTiers} disabled={tierBusy}>{tierBusy ? '保存中…' : '保存档位配置'}</button>
-          </div>
-        </div>
-        {tierMsg && <p className={tierMsg.startsWith('保存成功') ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{tierMsg}</p>}
-        <p className="adm-config-desc">
-          设置每档金额（元）与发放数量上限；H5 按剩余数量加权抽取，保存后立即生效。上限不能小于已发放+预占。
-        </p>
-        <div className="adm-form-grid">
-          {tiers.map((t, i) => (
-            <div key={t.id} className="adm-field">
-              <span className="adm-field__label">第 {i + 1} 档</span>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="number" min="0.01" step="0.01" className="adm-input" aria-label="金额"
-                  value={amountInputs[t.id] ?? (t.amount_fen / 100).toFixed(2)}
-                  onChange={(e) => setAmountInputs((v) => ({ ...v, [t.id]: e.target.value }))} />
-                <span>元</span>
-                <input type="number" min={t.issued_count + t.reserved_count} step="1" className="adm-input" aria-label="数量上限"
-                  value={t.limit_count}
-                  onChange={(e) => setTiers((v) => v.map((x) => x.id === t.id
-                    ? { ...x, limit_count: parseInt(e.target.value || '0', 10) || 0 } : x))} />
-                <span>个</span>
-                <button className="adm-btn adm-btn--danger adm-btn--sm" onClick={() => deleteTier(t)} disabled={tierBusy}
-                  title="仅当该档位无发放/预占记录时可删除">删除</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
+      {/* 各档领取明细（档位配置已移到「活动配置」页） */}
       <div className="adm-card">
         <h3 style={{ marginBottom: 6 }}>各档领取明细</h3>
         <div className="adm-table-wrap adm-mini-table">
@@ -1211,66 +1150,75 @@ function RedpacketsPage() {
           </table>
         </div>
       </div>
-      </div>{/* /adm-rp-two-col */}
 
-      {/* 查询筛选：横排，控件统一 130px，直接放在列表上方 */}
-      <div className="adm-rp-filters">
-        <div className="adm-rp-filter-row">
-          <div className="adm-rp-filter-item">
+      {/* 查询筛选：四列网格（标签在上、控件在下），底部左侧说明、右侧操作按钮 */}
+      <div className="adm-card adm-rp-filters">
+        <div className="adm-rp-grid">
+          <div className="adm-rp-field adm-rp-field--span2">
             <span className="adm-rp-filter-label">时间</span>
-            <input className="adm-input adm-rp-ctl" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} aria-label="开始日期" />
-            <span>至</span>
-            <input className="adm-input adm-rp-ctl" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1) }} aria-label="结束日期" />
+            <div className="adm-rp-range">
+              <input className="adm-input" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} aria-label="开始日期" />
+              <span className="adm-rp-sep">至</span>
+              <input className="adm-input" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1) }} aria-label="结束日期" />
+            </div>
           </div>
-          <div className="adm-rp-filter-item">
+          <div className="adm-rp-field">
             <span className="adm-rp-filter-label">分配状态</span>
-            <select className="adm-input adm-rp-ctl" value={allocateStatus} onChange={(e) => { setAllocateStatus(e.target.value); setPage(1) }}>
+            <select className="adm-input" value={allocateStatus} onChange={(e) => { setAllocateStatus(e.target.value); setPage(1) }}>
               <option value="">全部</option>
               <option value="allocated">未解绑</option>
               <option value="unallocated">已解绑</option>
             </select>
           </div>
-          <div className="adm-rp-filter-item">
+          <div className="adm-rp-field">
             <span className="adm-rp-filter-label">领取状态</span>
-            <select className="adm-input adm-rp-ctl" value={receiveStatus} onChange={(e) => { setReceiveStatus(e.target.value); setPage(1) }}>
+            <select className="adm-input" value={receiveStatus} onChange={(e) => { setReceiveStatus(e.target.value); setPage(1) }}>
               <option value="">全部</option>
               <option value="received">已领取</option>
               <option value="unreceived">未领取</option>
             </select>
           </div>
-          <div className="adm-rp-filter-item">
-            <span className="adm-rp-filter-label">分配金额</span>
-            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最小" value={amountMin} onChange={(e) => { setAmountMin(e.target.value); setPage(1) }} />
-            <span>至</span>
-            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最大" value={amountMax} onChange={(e) => { setAmountMax(e.target.value); setPage(1) }} />
+          <div className="adm-rp-field adm-rp-field--span2">
+            <span className="adm-rp-filter-label">分配金额（元）</span>
+            <div className="adm-rp-range">
+              <input className="adm-input" type="number" step="0.01" placeholder="最小" value={amountMin} onChange={(e) => { setAmountMin(e.target.value); setPage(1) }} />
+              <span className="adm-rp-sep">至</span>
+              <input className="adm-input" type="number" step="0.01" placeholder="最大" value={amountMax} onChange={(e) => { setAmountMax(e.target.value); setPage(1) }} />
+            </div>
           </div>
-          <div className="adm-rp-filter-item">
-            <span className="adm-rp-filter-label">实际金额</span>
-            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最小" value={actualMin} onChange={(e) => { setActualMin(e.target.value); setPage(1) }} />
-            <span>至</span>
-            <input className="adm-input adm-rp-ctl" type="number" step="0.01" placeholder="最大" value={actualMax} onChange={(e) => { setActualMax(e.target.value); setPage(1) }} />
+          <div className="adm-rp-field adm-rp-field--span2">
+            <span className="adm-rp-filter-label">实际金额（元）</span>
+            <div className="adm-rp-range">
+              <input className="adm-input" type="number" step="0.01" placeholder="最小" value={actualMin} onChange={(e) => { setActualMin(e.target.value); setPage(1) }} />
+              <span className="adm-rp-sep">至</span>
+              <input className="adm-input" type="number" step="0.01" placeholder="最大" value={actualMax} onChange={(e) => { setActualMax(e.target.value); setPage(1) }} />
+            </div>
           </div>
-          <button className="adm-btn adm-btn--ghost" onClick={() => {
-            setDateFrom(''); setDateTo(''); setAllocateStatus(''); setReceiveStatus('')
-            setAmountMin(''); setAmountMax(''); setActualMin(''); setActualMax(''); setPage(1)
-          }}>清除筛选</button>
-          <button className="adm-btn adm-btn--ghost" onClick={async () => {
-            const q = new URLSearchParams({
-              date_from: dateFrom, date_to: dateTo, allocate_status: allocateStatus, receive_status: receiveStatus,
-              amount_min: amountMin, amount_max: amountMax, actual_min: actualMin, actual_max: actualMax,
-            })
-            try { await download(`/api/admin/redpackets/export?${q.toString()}`, '红包发放记录.csv') }
-            catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
-          }}>导出</button>
         </div>
-        <p className="adm-rp-filter-note">
-          当前支付方式：{providerCn}　模式：{mode === 'mock' ? 'mock（体验，不打款）' : 'real（真实打款）'}
-          　实际金额：真实打款额，历史记录按分配金额显示。
-        </p>
+        <div className="adm-rp-foot">
+          <p className="adm-rp-filter-note">
+            当前支付方式：{providerCn}　模式：{mode === 'mock' ? 'mock（体验，不打款）' : 'real（真实打款）'}
+            　实际金额：真实打款额，历史记录按分配金额显示。
+          </p>
+          <div className="adm-rp-actions">
+            <button className="adm-btn adm-btn--ghost" onClick={() => {
+              setDateFrom(''); setDateTo(''); setAllocateStatus(''); setReceiveStatus('')
+              setAmountMin(''); setAmountMax(''); setActualMin(''); setActualMax(''); setPage(1)
+            }}>清除筛选</button>
+            <button className="adm-btn adm-btn--ghost" onClick={async () => {
+              const q = new URLSearchParams({
+                date_from: dateFrom, date_to: dateTo, allocate_status: allocateStatus, receive_status: receiveStatus,
+                amount_min: amountMin, amount_max: amountMax, actual_min: actualMin, actual_max: actualMax,
+              })
+              try { await download(`/api/admin/redpackets/export?${q.toString()}`, '红包发放记录.csv') }
+              catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
+            }}>导出</button>
+          </div>
+        </div>
       </div>
       <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="红包记录" />
       <div className="adm-table-wrap">
-        <table className="adm-table">
+        <table className="adm-table adm-table--rp">
           <thead>
             <tr>
               <th style={{ width: 34 }}><input type="checkbox" aria-label="全选本页"
@@ -1349,7 +1297,7 @@ function PasswordPage() {
   )
 }
 
-/* ---------------- 活动时间配置 ---------------- */
+/* ---------------- 活动配置 ---------------- */
 type TimeValues = {
   activity_start: string; activity_end: string
   game_start: string; game_end: string
@@ -1369,7 +1317,14 @@ const TIME_FIELDS: { key: keyof TimeValues; label: string; hint: string }[] = [
 const timeToInput = (v: string) => (v ? v.replace(' ', 'T').slice(0, 16) : '')
 const timeFromInput = (v: string) => (v ? `${v.replace('T', ' ').slice(0, 16)}:00` : '')
 
-function TimeConfigPage() {
+// 默认三组时间（恢复默认设置用）
+const DEFAULT_TIMES: TimeValues = {
+  activity_start: '2026-12-31T12:00', activity_end: '2027-01-31T12:00',
+  game_start: '2026-12-31T12:00', game_end: '2027-01-15T12:00',
+  redpack_start: '2027-01-15T12:00', redpack_end: '2027-01-31T12:00',
+}
+
+function ActivityConfigPage() {
   const [form, setForm] = useState<TimeValues>({
     activity_start: '', activity_end: '', game_start: '', game_end: '',
     redpack_start: '', redpack_end: '',
@@ -1408,11 +1363,34 @@ function TimeConfigPage() {
     } finally { setBusy(false) }
   }
 
+  const applyTimes = (d: { times: TimeValues; status: Record<string, string> }) => {
+    const f = { ...d.times }
+    for (const k of Object.keys(f) as (keyof TimeValues)[]) f[k] = timeToInput(f[k])
+    setForm(f); setStatus(d.status)
+  }
+
+  const restoreDefaults = async () => {
+    if (!window.confirm('确认恢复默认设置？\n活动时间：2026年12月31日12:00--2027年1月31日12:00\n游戏时间：2026年12月31日12:00--2027年1月15日12:00\n红包领取时间：2027年1月15日12:00--2027年1月31日12:00')) return
+    setBusy(true); setMsg('')
+    try {
+      const body = { ...DEFAULT_TIMES }
+      for (const k of Object.keys(body) as (keyof TimeValues)[]) body[k] = timeFromInput(body[k])
+      const d = await api<{ times: TimeValues; status: Record<string, string> }>('/api/admin/config', {
+        method: 'PUT', body,
+      })
+      applyTimes(d)
+      setMsg('已恢复默认设置，H5 端刷新后生效'); setOk(true)
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : '恢复默认失败'); setOk(false)
+    } finally { setBusy(false) }
+  }
+
   const phaseLabel = (p: string) => (p === 'before' ? '未开始' : p === 'ended' ? '已结束' : '进行中')
 
   return (
     <section>
-      <div className="adm-card" style={{ maxWidth: 640 }}>
+      <div className="adm-rp-two-col">
+      <div className="adm-card">
         <h3 style={{ marginBottom: 6 }}>三组时间配置</h3>
         <p style={{ color: '#86909c', fontSize: 13, marginBottom: 16 }}>
           点输入框选择日期时间，留空表示不限制。游戏成绩按「结算时间」判定是否计入排行榜。
@@ -1438,8 +1416,163 @@ function TimeConfigPage() {
           <span>红包 {phaseLabel(status.redpack ?? '')}</span>
         </div>
         {msg && <p className={ok ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{msg}</p>}
-        <button className="adm-btn" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存配置'}</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="adm-btn" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存配置'}</button>
+          <button className="adm-btn adm-btn--ghost" onClick={restoreDefaults} disabled={busy}>恢复默认设置</button>
+        </div>
       </div>
+      <TierConfigCard />
+      </div>
+      <DataCleanCard />
     </section>
+  )
+}
+
+/* ---------------- 红包档位配置（原在红包记录页，现移到活动配置） ---------------- */
+function TierConfigCard() {
+  const [tiers, setTiers] = useState<TierRow[]>([])
+  const [amountInputs, setAmountInputs] = useState<Record<number, string>>({})
+  const [tierMsg, setTierMsg] = useState('')
+  const [tierBusy, setTierBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const td = await api<{ tiers: TierRow[] }>('/api/admin/redpackets/tiers')
+      setTiers(td.tiers)
+      const amt: Record<number, string> = {}
+      td.tiers.forEach((t) => { amt[t.id] = (t.amount_fen / 100).toFixed(2) })
+      setAmountInputs(amt)
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '加载档位失败') }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  const saveTiers = async () => {
+    setTierBusy(true); setTierMsg('')
+    const payload = tiers.map((t) => ({
+      id: t.id,
+      amount_fen: Math.round(parseFloat(amountInputs[t.id] || '0') * 100),
+      limit_count: t.limit_count,
+    }))
+    try {
+      await api('/api/admin/redpackets/tiers', { method: 'PUT', body: { tiers: payload } })
+      setTierMsg('保存成功，H5 端抽档立即按新配置生效')
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '保存失败') }
+    finally { setTierBusy(false) }
+  }
+
+  const restoreDefaults = async () => {
+    if (!window.confirm('确认恢复默认设置？\n将重置为：11.88元 400个、12.88元 300个、16.88元 300个、18.88元 300个')) return
+    setTierBusy(true); setTierMsg('')
+    try {
+      const d = await api<{ msg?: string }>('/api/admin/redpackets/tiers/restore-defaults', { method: 'POST' })
+      setTierMsg(d.msg || '已恢复默认档位配置')
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '恢复默认失败') }
+    finally { setTierBusy(false) }
+  }
+
+  const addTier = async () => {
+    const amt = window.prompt('新增档位金额（元），例如 19.88：', '')
+    if (amt === null) return
+    const amount = parseFloat(amt)
+    if (!amount || amount <= 0) { setTierMsg('金额必须大于 0'); return }
+    const cnt = window.prompt('发放数量上限（个），例如 100：', '100')
+    if (cnt === null) return
+    const limit = parseInt(cnt, 10)
+    if (isNaN(limit) || limit < 0) { setTierMsg('数量必须是非负整数'); return }
+    setTierBusy(true); setTierMsg('')
+    try {
+      await api('/api/admin/redpackets/tiers', {
+        method: 'POST',
+        body: { amount_fen: Math.round(amount * 100), limit_count: limit },
+      })
+      setTierMsg(`新增档位 ¥${amount.toFixed(2)} 成功`)
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '新增失败') }
+    finally { setTierBusy(false) }
+  }
+
+  const deleteTier = async (t: TierRow) => {
+    if (!window.confirm(`确认删除档位 ¥${(t.amount_fen / 100).toFixed(2)}？仅当该档位无发放/预占记录时可删除。`)) return
+    setTierBusy(true); setTierMsg('')
+    try {
+      await api(`/api/admin/redpackets/tiers/${t.id}`, { method: 'DELETE' })
+      setTierMsg('档位已删除')
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '删除失败') }
+    finally { setTierBusy(false) }
+  }
+
+  return (
+    <div className="adm-card adm-config-card">
+      <div className="adm-config-head">
+        <h3 style={{ marginBottom: 0 }}>红包档位配置</h3>
+      </div>
+      <p className="adm-config-desc">
+        设置每档金额（元）与发放数量上限；H5 按剩余数量加权抽取，保存后立即生效。上限不能小于已发放+预占。
+      </p>
+      <div className="adm-form-grid" style={{ gridTemplateColumns: '1fr' }}>
+        {tiers.map((t, i) => (
+          <div key={t.id} className="adm-field">
+            <span className="adm-field__label">第 {i + 1} 档</span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="number" min="0.01" step="0.01" className="adm-input" aria-label="金额"
+                value={amountInputs[t.id] ?? (t.amount_fen / 100).toFixed(2)}
+                onChange={(e) => setAmountInputs((v) => ({ ...v, [t.id]: e.target.value }))} />
+              <span>元</span>
+              <input type="number" min={t.issued_count + t.reserved_count} step="1" className="adm-input" aria-label="数量上限"
+                value={t.limit_count}
+                onChange={(e) => setTiers((v) => v.map((x) => x.id === t.id
+                  ? { ...x, limit_count: parseInt(e.target.value || '0', 10) || 0 } : x))} />
+              <span>个</span>
+              <button className="adm-btn adm-btn--danger adm-btn--sm" onClick={() => deleteTier(t)} disabled={tierBusy}
+                title="仅当该档位无发放/预占记录时可删除">删除</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {tierMsg && <p className={(tierMsg.startsWith('保存成功') || tierMsg.startsWith('已恢复')) ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{tierMsg}</p>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="adm-btn" onClick={addTier} disabled={tierBusy}>新增档位</button>
+        <button className="adm-btn" onClick={saveTiers} disabled={tierBusy}>{tierBusy ? '保存中…' : '保存档位配置'}</button>
+        <button className="adm-btn adm-btn--ghost" onClick={restoreDefaults} disabled={tierBusy}>恢复默认设置</button>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- 数据清理（原系统设置菜单，现移到活动配置） ---------------- */
+function DataCleanCard() {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [ok, setOk] = useState(false)
+
+  const clearAll = async () => {
+    if (!window.confirm('一键清理将清除所有数据，请确认是否执行操作？')) return
+    setBusy(true); setMsg('')
+    try {
+      const d = await api<{ deleted: Record<string, number> }>('/api/admin/system/clear-data', { method: 'POST' })
+      const n = d.deleted || {}
+      setOk(true)
+      setMsg(`清理完成：用户管理 ${n.users ?? 0} 条、登录记录 ${n.login_logs ?? 0} 条、游戏成绩 ${n.game_scores ?? 0} 条、红包记录 ${n.red_packets ?? 0} 条、接口日志 ${n.wx_api_logs ?? 0} 条`)
+    } catch (e) {
+      setOk(false)
+      setMsg(e instanceof Error ? e.message : '清理失败')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="adm-card">
+      <h3 style={{ marginBottom: 6 }}>一键清理</h3>
+      <p style={{ color: '#86909c', fontSize: 13, marginBottom: 12 }}>
+        将清空以下模块的全部数据：<b>用户管理、登录记录、游戏成绩、红包记录、接口日志</b>。<br />
+        管理员账号、活动时间配置、红包档位配置保留；全部红包记录清除后，各档「已发放 / 预占」计数同步归零。
+      </p>
+      <p className="adm-alert adm-alert--err">此操作不可恢复，请谨慎操作。</p>
+      {msg && <p className={ok ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{msg}</p>}
+      <button className="adm-btn adm-btn--danger" onClick={clearAll} disabled={busy}>{busy ? '清理中…' : '一键清理'}</button>
+    </div>
   )
 }

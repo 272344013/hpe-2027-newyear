@@ -50,12 +50,14 @@
 .adm-brand__name { color: #fff; font-size: 15px; font-weight: 700; letter-spacing: .2px; }
 .adm-brand__sub { color: #7f8da3; font-size: 12px; margin-top: 2px; }
 
-.adm-nav { padding: 12px 10px; overflow-y: auto; flex: 1; }
-.adm-nav__group { color: #66748c; font-size: 11px; letter-spacing: 1px; padding: 12px 10px 6px; }
+/* 左侧菜单不出现滚动条：隐藏滚动条并压缩间距，常见屏幕高度下菜单可完整显示 */
+.adm-nav { padding: 8px 10px; overflow-y: auto; flex: 1; scrollbar-width: none; -ms-overflow-style: none; }
+.adm-nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.adm-nav__group { color: #66748c; font-size: 11px; letter-spacing: 1px; padding: 9px 10px 4px; }
 
 .adm-nav a {
   display: flex; align-items: center; gap: 9px;
-  padding: 9px 11px; border-radius: 8px;
+  padding: 8px 11px; border-radius: 8px;
   color: #c3cddd; text-decoration: none; font-size: 13.5px;
   margin-bottom: 2px; cursor: pointer;
   transition: background .15s, color .15s;
@@ -137,6 +139,7 @@
   background: #fff; outline: none; width: 100%;
 }
 .adm-input:focus { border-color: var(--adm-primary); box-shadow: 0 0 0 3px rgba(0, 169, 130, .12); }
+.adm-input::placeholder { color: #a0aabb; opacity: 1; }
 
 .adm-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
@@ -310,6 +313,7 @@
 
 /* 红包记录页：各档明细与档位配置左右并排（两列等高） */
 .adm-rp-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+.adm-rp-two-col > .adm-card { margin-bottom: 0; }
 @media (max-width: 860px) { .adm-rp-two-col { grid-template-columns: 1fr; } }
 /* 档位配置卡片：顶部放标题+保存按钮+提示，内容高度与明细表贴近 */
 .adm-config-card { display: flex; flex-direction: column; }
@@ -323,10 +327,25 @@
 .adm-mini-table .adm-table th,
 .adm-mini-table .adm-table td { padding: 7px 6px; font-size: 12px; white-space: normal; }
 .adm-mini-table .adm-score-cell { font-variant-numeric: tabular-nums; }
-/* 查询筛选：横排一行，控件统一 130px，贴在列表上方 */
-.adm-rp-filters { margin-bottom: 14px; }
-.adm-rp-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.adm-rp-filter-item { display: flex; align-items: center; gap: 6px; }
+/* 红包记录：筛选卡片，四列网格，标签在上控件在下；底部说明 + 操作 */
+.adm-rp-filters { margin-bottom: 14px; padding: 16px 18px; }
+.adm-rp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; align-items: end; }
+.adm-rp-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.adm-rp-field--span2 { grid-column: span 2; }
 .adm-rp-filter-label { font-size: 12.5px; color: var(--adm-ink-2, #4e5969); font-weight: 600; white-space: nowrap; }
-.adm-rp-ctl { width: 130px; flex: 0 0 130px; padding: 7px 8px; font-size: 12.5px; }
-.adm-rp-filter-note { color: #86909c; font-size: 12px; margin: 8px 0 0; }
+.adm-rp-range { display: flex; align-items: center; gap: 8px; }
+.adm-rp-range .adm-input { flex: 1 1 0; min-width: 0; width: auto; }
+.adm-rp-sep { color: #86909c; font-size: 12.5px; flex: none; }
+.adm-rp-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e5eaf2; }
+.adm-rp-filter-note { color: #86909c; font-size: 12px; margin: 0; line-height: 1.5; }
+.adm-rp-actions { display: flex; gap: 8px; justify-content: flex-end; flex: none; }
+@media (max-width: 1180px) { .adm-rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) {
+  .adm-rp-grid { grid-template-columns: 1fr; }
+  .adm-rp-field--span2 { grid-column: auto; }
+}
+/* 红包记录表格：列多，压缩边距字号让 17 列在一屏内放下，不出现横向滚动条 */
+.adm-table--rp { min-width: 0; width: 100%; }
+.adm-table--rp th,
+.adm-table--rp td { padding: 9px 8px; font-size: 12.5px; }
+.adm-table--rp th { white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.3; }

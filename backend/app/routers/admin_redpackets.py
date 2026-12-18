@@ -192,6 +192,48 @@ def delete_tier(
     return {"ok": True}
 
 
+# 默认档位配置：金额（分）、数量上限
+DEFAULT_TIERS = [(1188, 400), (1288, 300), (1688, 300), (1888, 300)]
+
+
+@router.post("/tiers/restore-defaults")
+def restore_default_tiers(
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """恢复默认档位配置：11.88元400个、12.88元300个、16.88元300个、18.88元300个。
+
+    按现有档位顺序（id 升序）重设前 4 档；不足 4 档补齐；多出的档位若无发放/预占则删除，
+    有发放/预占的保留不动。已有发放/预占计数不随恢复默认重置（清理红包记录后才清零）。
+    """
+    rows = db.query(RedpackTier).order_by(RedpackTier.id).all()
+    targets: list[RedpackTier] = []
+    kept_extra = 0
+    for t in rows:
+        if len(targets) < len(DEFAULT_TIERS):
+            targets.append(t)
+        elif t.issued_count > 0 or t.reserved_count > 0:
+            kept_extra += 1
+        else:
+            db.delete(t)
+    for idx, (amount, limit) in enumerate(DEFAULT_TIERS):
+        if idx < len(targets):
+            t = targets[idx]
+            t.amount_fen = amount
+            t.limit_count = limit
+            db.add(t)
+        else:
+            db.add(RedpackTier(amount_fen=amount, limit_count=limit, issued_count=0, reserved_count=0))
+    db.commit()
+    msg = "已恢复默认档位配置"
+    if kept_extra:
+        msg += f"（另有 {kept_extra} 个档位已有发放记录，未删除）"
+    return {"ok": True, "msg": msg}
+
+
+# 注意：静态路径 /tiers/restore-defaults 必须放在 /tiers/{tier_id} 之前
+
+
 def _apply_filters(
     q,
     date_from: str = "", date_to: str = "",
