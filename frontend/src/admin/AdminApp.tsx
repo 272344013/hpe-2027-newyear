@@ -62,7 +62,7 @@ type WxLogRow = {
 
 // 左树形菜单定义（照 health2026 左右结构；每项对应 /admin 下一层路由，刷新不丢页面）
 const NAV: { to: string; label: string; icon: string; group: string; title: string; desc: string }[] = [
-  { to: '', label: '首页', icon: '🏠', group: '概览', title: '首页', desc: '活动数据概览与一键日报' },
+  { to: '', label: '统计和日报', icon: '🏠', group: '概览', title: '统计和日报', desc: '活动数据、红包领取统计与一键日报' },
   { to: 'users', label: '用户管理', icon: '👥', group: '活动管理', title: '用户管理', desc: '活动用户名单：新增、批量导入、停用启停' },
   { to: 'login-logs', label: '登录记录', icon: '📋', group: '活动管理', title: '登录记录', desc: 'H5 用户登录日志：时间、是否首次访问' },
   { to: 'scores', label: '游戏成绩', icon: '🎮', group: '活动管理', title: '游戏成绩', desc: '好运合合乐得分与排行榜' },
@@ -358,17 +358,23 @@ function UsersPage() {
   }
 
   const importFile = async (file: File) => {
-    const fd = new FormData()
-    fd.append('file', file)
-    const token = adminStore.get()
-    const resp = await fetch('/api/admin/users/import', {
-      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd,
-    })
-    const data = await resp.json()
-    if (!resp.ok) { alert(data.detail ?? '导入失败'); return }
-    alert(`导入完成：新增 ${data.created}，更新 ${data.updated}，失败 ${data.failed}` +
-      (data.errors?.length ? `\n${data.errors.slice(0, 10).join('\n')}` : ''))
-    load()
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const token = adminStore.get()
+      const resp = await fetch('/api/admin/users/import', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd,
+      })
+      let data: { detail?: string; created?: number; updated?: number; failed?: number; errors?: string[] } = {}
+      const text = await resp.text()
+      try { data = text ? JSON.parse(text) : {} } catch { data = { detail: text.slice(0, 200) } }
+      if (!resp.ok) { alert(data.detail ?? `导入失败（HTTP ${resp.status}）`); return }
+      alert(`导入完成：新增 ${data.created ?? 0}，更新 ${data.updated ?? 0}，失败 ${data.failed ?? 0}` +
+        (data.errors?.length ? `\n${data.errors.slice(0, 10).join('\n')}` : ''))
+      load()
+    } catch (e) {
+      alert(`导入失败：${e instanceof Error ? e.message : '网络异常'}`)
+    }
   }
 
   return (
@@ -682,14 +688,119 @@ function WxLogsPage() {
   )
 }
 
-/* ---------------- 首页：活动数据 + 一键日报 ---------------- */
+/* ---------------- 首页：活动数据 + 游戏排行榜 + 红包领取统计 + 一键日报 ---------------- */
 function HomePage() {
   return (
     <>
       <StatsPage />
       <div style={{ height: 24 }} />
+      <LeaderboardBlock />
+      <div style={{ height: 24 }} />
+      <RedpackStatsBlock />
+      <div style={{ height: 24 }} />
       <DailyPage />
     </>
+  )
+}
+
+/* 游戏排行榜（与游戏成绩页「排行榜」同源，首页展示） */
+function LeaderboardBlock() {
+  const [lb, setLb] = useState<LbRow[]>([])
+  const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    api<{ list: LbRow[] }>('/api/admin/scores/leaderboard?limit=50')
+      .then((d) => setLb(d.list))
+      .catch((e) => setErr(e instanceof Error ? e.message : '加载失败'))
+      .finally(() => setLoading(false))
+  }, [])
+  return (
+    <section>
+      <h3 className="adm-subtitle">游戏排行榜</h3>
+      {err && <p className="adm-alert adm-alert--err">{err}</p>}
+      {loading && !err ? <p className="adm-table__placeholder">加载中…</p> : (
+        <div className="adm-table-wrap">
+          <table className="adm-table">
+            <thead><tr><th>名次</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>最高分</th></tr></thead>
+            <tbody>
+              {lb.map((r) => (
+                <tr key={r.rank}>
+                  <td>{r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td>
+                  <td className="adm-mono">{r.eid}</td>
+                  <td>{r.email}</td>
+                  <td>{r.roster_name || r.name}</td><td>{r.roster_region || '—'}</td><td className="adm-score-cell">{r.best}</td>
+                </tr>
+              ))}
+              {!lb.length && <tr><td colSpan={6} className="adm-table__placeholder">暂无成绩</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/* 红包领取统计 + 各档领取明细（首页展示） */
+function RedpackStatsBlock() {
+  const [stats, setStats] = useState<RedpackStats | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    // 先同步微信侧真实领取状态（失败不阻塞展示），再取统计
+    api('/api/admin/redpackets/refresh', { method: 'POST' })
+      .catch(() => null)
+      .then(() => api<{ stats: RedpackStats }>('/api/admin/redpackets?page=1&size=1'))
+      .then((d) => { if (d.stats) setStats(d.stats) })
+      .catch((e) => setErr(e instanceof Error ? e.message : '加载失败'))
+  }, [])
+  if (err) return <p className="adm-alert adm-alert--err">{err}</p>
+  if (!stats) return <p className="adm-table__placeholder">加载中…</p>
+  return (
+    <section>
+      <h3 className="adm-subtitle">红包领取统计</h3>
+      <p className="adm-hint">
+        统计口径：已分配 = 全部红包记录（含已解绑，分配即占用名额）；未领取 = 已分配但未到账；已领取 = 微信确认收款到账。
+        解绑只解除「一人一条」占用，不影响统计；删除记录才会回退名额与统计{stats.unbound_count > 0 ? `（当前已解绑 ${stats.unbound_count} 条）` : ''}。
+      </p>
+      <div className="adm-stats-cards">
+        <div className="adm-stat-card">
+          <span className="adm-stat-card__label">红包总数（总名额）</span>
+          <b className="adm-stat-card__value">{stats.total_quota}</b>
+          <span className="adm-stat-card__tip">已占用 {stats.used_quota} · 剩余 {stats.available_quota}</span>
+        </div>
+        <div className="adm-stat-card">
+          <span className="adm-stat-card__label">已分配</span>
+          <b className="adm-stat-card__value">{stats.allocated_count}</b>
+          <span className="adm-stat-card__tip">分配金额 ¥{(stats.allocated_amount_fen / 100).toFixed(2)}</span>
+        </div>
+        <div className="adm-stat-card">
+          <span className="adm-stat-card__label">未领取</span>
+          <b className="adm-stat-card__value">{stats.unreceived_count}</b>
+          <span className="adm-stat-card__tip">未领取金额 ¥{(stats.unreceived_amount_fen / 100).toFixed(2)} · 发放失败 {stats.failed_count}</span>
+        </div>
+        <div className="adm-stat-card">
+          <span className="adm-stat-card__label">已领取</span>
+          <b className="adm-stat-card__value">{stats.received_count}</b>
+          <span className="adm-stat-card__tip">已领取金额 ¥{(stats.received_amount_fen / 100).toFixed(2)}</span>
+        </div>
+      </div>
+      <div className="adm-card" style={{ marginBottom: 8 }}>
+        <h3 style={{ marginBottom: 6 }}>各档领取明细</h3>
+        <div className="adm-table-wrap adm-mini-table">
+          <table className="adm-table">
+            <thead><tr><th>档位金额</th><th>上限</th><th>已发放</th><th>预占</th><th>剩余</th></tr></thead>
+            <tbody>
+              {stats.tiers.map((t) => (
+                <tr key={t.amount_fen}>
+                  <td className="adm-score-cell">¥{(t.amount_fen / 100).toFixed(2)}</td>
+                  <td>{t.limit_count}</td><td>{t.issued_count}</td><td>{t.reserved_count}</td><td>{t.available}</td>
+                </tr>
+              ))}
+              {!stats.tiers.length && <tr><td colSpan={5} className="adm-table__placeholder">暂无档位</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -1048,26 +1159,8 @@ function RedpacketsPage() {
         </>
       )}
 
-      {/* 各档领取明细 与 红包档位配置：左右并排一层 */}
+      {/* 红包档位配置 与 各档领取明细：左右并排（先配置，后明细） */}
       <div className="adm-rp-two-col">
-      <div className="adm-card">
-        <h3 style={{ marginBottom: 6 }}>各档领取明细</h3>
-        <div className="adm-table-wrap adm-mini-table">
-          <table className="adm-table">
-            <thead><tr><th>档位金额</th><th>上限</th><th>已发放</th><th>预占</th><th>剩余</th></tr></thead>
-            <tbody>
-              {(stats?.tiers || []).map((t) => (
-                <tr key={t.amount_fen}>
-                  <td className="adm-score-cell">¥{(t.amount_fen / 100).toFixed(2)}</td>
-                  <td>{t.limit_count}</td><td>{t.issued_count}</td><td>{t.reserved_count}</td><td>{t.available}</td>
-                </tr>
-              ))}
-              {!(stats?.tiers || []).length && <tr><td colSpan={5} className="adm-table__placeholder">暂无档位</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
       <div className="adm-card adm-config-card">
         <div className="adm-config-head">
           <h3 style={{ marginBottom: 0 }}>红包档位配置</h3>
@@ -1099,6 +1192,24 @@ function RedpacketsPage() {
               </div>
             </div>
           ))}
+        </div>
+      </div>
+
+      <div className="adm-card">
+        <h3 style={{ marginBottom: 6 }}>各档领取明细</h3>
+        <div className="adm-table-wrap adm-mini-table">
+          <table className="adm-table">
+            <thead><tr><th>档位金额</th><th>上限</th><th>已发放</th><th>预占</th><th>剩余</th></tr></thead>
+            <tbody>
+              {(stats?.tiers || []).map((t) => (
+                <tr key={t.amount_fen}>
+                  <td className="adm-score-cell">¥{(t.amount_fen / 100).toFixed(2)}</td>
+                  <td>{t.limit_count}</td><td>{t.issued_count}</td><td>{t.reserved_count}</td><td>{t.available}</td>
+                </tr>
+              ))}
+              {!(stats?.tiers || []).length && <tr><td colSpan={5} className="adm-table__placeholder">暂无档位</td></tr>}
+            </tbody>
+          </table>
         </div>
       </div>
       </div>{/* /adm-rp-two-col */}

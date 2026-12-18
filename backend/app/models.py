@@ -24,7 +24,7 @@ class H5User(Base):
     # 后台名单导入专用字段（与 H5 自填收件信息完全隔离）
     roster_name: Mapped[str] = mapped_column(String(50), default="")   # 名单导入：姓名
     roster_region: Mapped[str] = mapped_column(String(100), default="")  # 名单导入：所属地区（地区统计口径）
-    name: Mapped[str] = mapped_column(String(50))  # H5 自填：收件人
+    name: Mapped[str] = mapped_column(String(50), default="")  # H5 自填：收件人
     phone: Mapped[str] = mapped_column(String(20), default="")
     province: Mapped[str] = mapped_column(String(50), default="")  # 个人信息：省
     city: Mapped[str] = mapped_column(String(50), default="")      # 个人信息：市

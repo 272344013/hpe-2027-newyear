@@ -348,7 +348,8 @@ async def import_users(
             u.is_active = True
             updated += 1
         else:
-            db.add(H5User(eid=eid, email=email, roster_name=roster_name, roster_region=roster_region))
+            db.add(H5User(eid=eid, email=email, nickname="", roster_name=roster_name,
+                          roster_region=roster_region, name=""))
             created += 1
     db.commit()
     return {"created": created, "updated": updated, "failed": len(errors), "errors": errors[:50]}
