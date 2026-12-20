@@ -1163,10 +1163,10 @@ function RedpacketsPage() {
             </div>
           </div>
           <div className="adm-rp-field">
-            <span className="adm-rp-filter-label">分配状态</span>
+            <span className="adm-rp-filter-label">解绑状态</span>
             <select className="adm-input" value={allocateStatus} onChange={(e) => { setAllocateStatus(e.target.value); setPage(1) }}>
               <option value="">全部</option>
-              <option value="allocated">未解绑</option>
+              <option value="allocated">未解绑（正常占用）</option>
               <option value="unallocated">已解绑</option>
             </select>
           </div>
@@ -1176,6 +1176,7 @@ function RedpacketsPage() {
               <option value="">全部</option>
               <option value="received">已领取</option>
               <option value="unreceived">未领取</option>
+              <option value="expired">超过24小时未领取</option>
             </select>
           </div>
           <div className="adm-rp-field adm-rp-field--span2">
@@ -1319,9 +1320,9 @@ const timeFromInput = (v: string) => (v ? `${v.replace('T', ' ').slice(0, 16)}:0
 
 // 默认三组时间（恢复默认设置用）
 const DEFAULT_TIMES: TimeValues = {
-  activity_start: '2026-12-31T12:00', activity_end: '2027-01-31T12:00',
+  activity_start: '2026-12-31T12:00', activity_end: '2027-01-15T12:00',
   game_start: '2026-12-31T12:00', game_end: '2027-01-15T12:00',
-  redpack_start: '2027-01-15T12:00', redpack_end: '2027-01-31T12:00',
+  redpack_start: '2027-01-11T12:00', redpack_end: '2027-01-15T12:00',
 }
 
 function ActivityConfigPage() {
@@ -1370,7 +1371,7 @@ function ActivityConfigPage() {
   }
 
   const restoreDefaults = async () => {
-    if (!window.confirm('确认恢复默认设置？\n活动时间：2026年12月31日12:00--2027年1月31日12:00\n游戏时间：2026年12月31日12:00--2027年1月15日12:00\n红包领取时间：2027年1月15日12:00--2027年1月31日12:00')) return
+    if (!window.confirm('确认恢复默认设置？\n活动时间：2026年12月31日12:00--2027年1月15日12:00\n游戏时间：2026年12月31日12:00--2027年1月15日12:00\n红包领取时间：2027年1月11日12:00--2027年1月15日12:00')) return
     setBusy(true); setMsg('')
     try {
       const body = { ...DEFAULT_TIMES }
@@ -1463,13 +1464,24 @@ function TierConfigCard() {
   }
 
   const restoreDefaults = async () => {
-    if (!window.confirm('确认恢复默认设置？\n将重置为：11.88元 400个、12.88元 300个、16.88元 300个、18.88元 300个')) return
+    if (!window.confirm('确认恢复默认设置？\n将重置为：11.88元 400个、12.88元 300个、16.88元 200个、18.88元 100个')) return
     setTierBusy(true); setTierMsg('')
     try {
       const d = await api<{ msg?: string }>('/api/admin/redpackets/tiers/restore-defaults', { method: 'POST' })
       setTierMsg(d.msg || '已恢复默认档位配置')
       await load()
     } catch (e) { setTierMsg(e instanceof Error ? e.message : '恢复默认失败') }
+    finally { setTierBusy(false) }
+  }
+
+  const recalibrate = async () => {
+    if (!window.confirm('确认按现有红包记录校准各档库存？\n会重算各档「已发放 / 预占」计数。')) return
+    setTierBusy(true); setTierMsg('')
+    try {
+      const d = await api<{ msg?: string }>('/api/admin/redpackets/tiers/recalibrate', { method: 'POST' })
+      setTierMsg(d.msg || '已按现有红包记录校准各档库存')
+      await load()
+    } catch (e) { setTierMsg(e instanceof Error ? e.message : '校准失败') }
     finally { setTierBusy(false) }
   }
 
@@ -1533,11 +1545,12 @@ function TierConfigCard() {
           </div>
         ))}
       </div>
-      {tierMsg && <p className={(tierMsg.startsWith('保存成功') || tierMsg.startsWith('已恢复')) ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{tierMsg}</p>}
+      {tierMsg && <p className={(tierMsg.startsWith('保存成功') || tierMsg.startsWith('已恢复') || tierMsg.startsWith('已按')) ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{tierMsg}</p>}
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="adm-btn" onClick={addTier} disabled={tierBusy}>新增档位</button>
         <button className="adm-btn" onClick={saveTiers} disabled={tierBusy}>{tierBusy ? '保存中…' : '保存档位配置'}</button>
         <button className="adm-btn adm-btn--ghost" onClick={restoreDefaults} disabled={tierBusy}>恢复默认设置</button>
+        <button className="adm-btn adm-btn--ghost" onClick={recalibrate} disabled={tierBusy}>校准库存</button>
       </div>
     </div>
   )

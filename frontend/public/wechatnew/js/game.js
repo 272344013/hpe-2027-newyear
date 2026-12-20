@@ -115,6 +115,7 @@
     realBoard: [],
     myRank: null,
     activityEnded: false,
+    gameBefore: false,
     rules: null,
     roundId: null
   };
@@ -152,7 +153,9 @@
   function loadStatus() {
     return api('/api/h5/game/status').then(function (d) {
       state.activityEnded = d.game === 'ended';
+      state.gameBefore = d.game === 'before';
       fillRuleTimes(d);
+      paintStartGates();
     }).catch(function () {});
   }
 
@@ -208,6 +211,20 @@
 
   function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
   function ended() { return state.activityEnded; }
+  function notStarted() { return state.gameBefore; }
+  /* B01 / C02 的开始按钮：未开始/已结束都置灰并改文字 */
+  function paintStartGates() {
+    var ns = notStarted(), ed = ended();
+    var ids = ['b01Start', 'c02Start'];
+    for (var i = 0; i < ids.length; i++) {
+      var btn = $('#' + ids[i]);
+      if (!btn) continue;
+      btn.classList.toggle('is-disabled', ns || ed);
+      btn.classList.toggle('btn-grey', ns || ed);
+      var lab = btn.querySelector('.btn-label');
+      if (lab) lab.textContent = ns ? '游戏尚未开始' : (ed ? '活动已结束' : '开始挑战');
+    }
+  }
   function objectSrc(level) { return '../images/object-l' + Math.min(8, Math.max(1, level)) + '.webp'; }
   function tokenSrc(level) { return '../images/token-l' + Math.min(8, Math.max(1, level)) + '.webp'; }
   function levelName(level) { return LEVELS[Math.min(8, Math.max(1, level)) - 1].name; }
@@ -543,6 +560,7 @@
       requestAnimationFrame(updateRuleThumb);
     }
     state.screen = name;
+    if (name === 'B01' || name === 'A02' || name === 'C02') paintStartGates();
     setHash(name);
     syncAudio(name);
     if (name !== 'B02' && name !== 'B03' && name !== 'B04' && name !== 'B05' && name !== 'B07') {
@@ -811,7 +829,11 @@
   }
 
   function startGame(previewState) {
-    if (ended() && !state.preview) { go('A02'); return; }
+    /* 不在游戏开放时间内：不开始，弹出活动规则「积分与玩法」页，知道了回到当前页 */
+    if (!state.preview && (notStarted() || ended())) {
+      openRules(1, state.screen || 'B01');
+      return;
+    }
     showPage('GAME');
     hideModals();
     state.screen = 'B02';
@@ -1317,10 +1339,7 @@
       $('#myBestText').textContent = fmt(state.personalBest) + ' 分';
       $('#myNameText').textContent = state.nickname;
     }
-    var start = $('#c02Start');
-    start.classList.toggle('is-disabled', ended());
-    start.classList.toggle('btn-grey', ended());
-    if (ended()) start.querySelector('.btn-label').textContent = '活动已结束';
+    paintStartGates();
   }
 
   function rootFontPx() {
@@ -1544,7 +1563,7 @@
   on('u01Shuffle', function () { toast('请先继续挑战'); });
   on('u01Help', function () { openRules(1, 'U01'); });
 
-  on('a02Start', function () { toast('活动已结束'); });
+  on('a02Start', function () { openRules(1, 'A02'); });
   on('a02Rank', function () { initLeaderboard(); go('C02'); });
   on('a02Rules', function () { openRules(1, 'A02'); });
   on('a02HomeTop', goActivityHome);
@@ -1604,7 +1623,7 @@
   // leaderboard
   on('c02Home', goHome);
   on('c02Start', function () {
-    if (ended()) { toast('活动已结束'); return; }
+    if (notStarted() || ended()) { openRules(1, 'C02'); return; }
     startGame();
   });
   on('c02Rules', function () { openRules(2, 'C02'); });
@@ -1693,7 +1712,7 @@
         }).catch(start);
       }).catch(start);
     } else {
-      start();
+      loadStatus().then(start);
     }
 
     window.addEventListener('message', function (e) {

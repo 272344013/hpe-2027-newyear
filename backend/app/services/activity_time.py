@@ -14,8 +14,8 @@ DEFAULT_TIMES = {
     "activity_end": "2027-01-15 12:00:00",
     "game_start": "2026-12-31 12:00:00",
     "game_end": "2027-01-15 12:00:00",
-    "redpack_start": "2027-01-15 18:00:00",
-    "redpack_end": "2027-01-29 18:00:00",
+    "redpack_start": "2027-01-11 12:00:00",
+    "redpack_end": "2027-01-15 12:00:00",
 }
 FIELDS = list(DEFAULT_TIMES)
 
@@ -43,22 +43,37 @@ def phase(start: str, end: str, now: str) -> str:
     return "ongoing"
 
 
+def combine(act: str, own: str) -> str:
+    """游戏/红包既要满足自身时间窗，也要满足总活动时间窗（两者取更严格）。"""
+    if act == "ended" or own == "ended":
+        return "ended"
+    if act == "before" or own == "before":
+        return "before"
+    return "ongoing"
+
+
 def status_dict(db: Session) -> dict:
-    """H5 用：当前时间 + 三组状态 + 配置本身（规则页动态展示时间）。"""
+    """H5 用：当前时间 + 三组状态 + 配置本身（规则页动态展示时间）。
+
+    游戏/红包状态 = 活动时间窗与各自时间窗的交集；活动状态为活动时间窗本身。
+    """
     cfg = get_config(db)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     times = config_dict(cfg)
+    act = phase(times["activity_start"], times["activity_end"], now)
     return {
         "server_time": now,
-        "activity": phase(times["activity_start"], times["activity_end"], now),
-        "game": phase(times["game_start"], times["game_end"], now),
-        "redpack": phase(times["redpack_start"], times["redpack_end"], now),
+        "activity": act,
+        "game": combine(act, phase(times["game_start"], times["game_end"], now)),
+        "redpack": combine(act, phase(times["redpack_start"], times["redpack_end"], now)),
         "times": times,
     }
 
 
 def game_counted(db: Session, submit_time: str | None = None) -> bool:
-    """结算时间是否在游戏时间窗内（决定是否计入排行榜）。"""
+    """结算时间是否在 活动时间窗 ∩ 游戏时间窗 内（决定是否计入排行榜）。"""
     cfg = get_config(db)
     now = submit_time or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return phase(cfg.game_start or "", cfg.game_end or "", now) == "ongoing"
+    act = phase(cfg.activity_start or "", cfg.activity_end or "", now)
+    own = phase(cfg.game_start or "", cfg.game_end or "", now)
+    return combine(act, own) == "ongoing"

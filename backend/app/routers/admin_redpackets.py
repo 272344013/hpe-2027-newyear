@@ -12,7 +12,7 @@ from ..deps import get_current_admin
 from ..models import H5User, RedPacket, RedpackTier
 from ..services.wechat_redpack import WX_STATUS_MAP, query_redpack
 from ..services import wxpay_v3
-from ..services.redpack_stock import release_stock
+from ..services.redpack_stock import release_stock, recalibrate_tiers
 
 router = APIRouter(prefix="/api/admin/redpackets", tags=["admin-redpackets"])
 
@@ -88,6 +88,8 @@ def refresh_status(
             continue
         rec.wx_status = wx
         if mapped and mapped != rec.status:
+            if mapped in ("failed", "refunded"):
+                release_stock(db, rec)   # 按旧状态释放名额（pending 预占 / succeeded 已发放）
             rec.status = mapped
             updated += 1
         db.add(rec)
@@ -142,7 +144,7 @@ def save_tiers(
         if limit < 0:
             raise HTTPException(400, "数量不能为负")
         if limit < t.issued_count + t.reserved_count:
-            raise HTTPException(400, f"上限不能小于已发放+预占（{t.issued_count + t.reserved_count}）")
+            raise HTTPException(400, f"上限不能小于 已发放 {t.issued_count} + 预占 {t.reserved_count}（合计 {t.issued_count + t.reserved_count}）")
         t.amount_fen = amount
         t.limit_count = limit
         db.add(t)
@@ -193,7 +195,17 @@ def delete_tier(
 
 
 # 默认档位配置：金额（分）、数量上限
-DEFAULT_TIERS = [(1188, 400), (1288, 300), (1688, 300), (1888, 300)]
+DEFAULT_TIERS = [(1188, 400), (1288, 300), (1688, 200), (1888, 100)]
+
+
+@router.post("/tiers/recalibrate")
+def recalibrate_tier_stock(
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """按现有红包记录重算各档已发放/预占计数（修正历史因改金额/删除记录产生的脏计数）。"""
+    tiers = recalibrate_tiers(db)
+    return {"ok": True, "msg": "已按现有红包记录校准各档库存", "tiers": tiers}
 
 
 @router.post("/tiers/restore-defaults")
@@ -201,7 +213,7 @@ def restore_default_tiers(
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """恢复默认档位配置：11.88元400个、12.88元300个、16.88元300个、18.88元300个。
+    """恢复默认档位配置：11.88元400个、12.88元300个、16.88元200个、18.88元100个。
 
     按现有档位顺序（id 升序）重设前 4 档；不足 4 档补齐；多出的档位若无发放/预占则删除，
     有发放/预占的保留不动。已有发放/预占计数不随恢复默认重置（清理红包记录后才清零）。
@@ -261,11 +273,16 @@ def _apply_filters(
     elif allocate_status == "unallocated":
         q = q.filter(RedPacket.unbound.is_(True))
 
-    # 领取状态：received=已领取，unreceived=未领取
+    # 领取状态：received=已领取，unreceived=未领取，expired=已分配待领取且超过24小时未领取
     if receive_status == "received":
         q = q.filter(RedPacket.status.in_(_RECEIVED_STATES))
     elif receive_status == "unreceived":
         q = q.filter(~RedPacket.status.in_(_RECEIVED_STATES))
+    elif receive_status == "expired":
+        q = q.filter(
+            RedPacket.status.in_(("allocated", "pending", "succeeded")),
+            RedPacket.created_at <= datetime.now() - timedelta(hours=24),
+        )
 
     # 分配金额区间（元输入转分）
     lo, hi = _fen(amount_min, "分配金额下限"), _fen(amount_max, "分配金额上限")

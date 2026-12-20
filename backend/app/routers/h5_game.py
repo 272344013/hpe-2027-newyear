@@ -31,6 +31,8 @@ def submit_score(
     user: H5User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if status_dict(db)["game"] == "before":
+        raise HTTPException(400, "游戏尚未开始")
     counted = game_counted(db)  # 按结算时间判定是否计榜
     # 同一局重复提交：只更新本条记录，不新增（B06 重试不产生重复成绩）
     rec = None

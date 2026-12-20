@@ -93,6 +93,8 @@ class RedPacket(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
     amount_fen: Mapped[int] = mapped_column(Integer)  # 分配金额（抽档金额，用于展示/库存/统计）
+    # 分配时占用的档位 id：后台改档位金额/恢复默认后，删除/退回仍能按原档位回退名额
+    tier_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     actual_amount_fen: Mapped[int] = mapped_column(Integer, default=0)  # 实际打款金额（测试期固定额）；0=历史记录，按分配金额
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     wx_status: Mapped[str] = mapped_column(String(32), default="")

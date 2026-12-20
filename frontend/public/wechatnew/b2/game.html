@@ -9,7 +9,7 @@
 </head>
 <body>
 <!-- 资源加载中遮罩：浅灰半透明，所有资源加载完成后自动关闭 -->
-<div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(208,208,208,.72);display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
+<div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:transparent;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
   <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">资源加载中…</div>
 </div>
 <div id="viewport">
@@ -560,7 +560,7 @@
     <div class="toast" id="toast"></div>
   </div>
 </div>
-<script src="../js/game.js?v=20261218r"></script>
+<script src="../js/game.js?v=20261220e"></script>
 <script>
 /* 资源加载中遮罩：所有图片/样式/脚本加载完成（window load）后淡出关闭；最长 15 秒兜底 */
 (function () {

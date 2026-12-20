@@ -47,6 +47,12 @@ _SCHEMA_PATCHES = (
     "ALTER TABLE red_packets ADD COLUMN IF NOT EXISTS actual_amount_fen INTEGER DEFAULT 0",
     # v0.11：记录 openid 所属公众号 AppID，用于判断当前公众号下是否已获取 openid
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS openid_appid VARCHAR(64) DEFAULT ''",
+    # v0.12：红包记录保存占用档位 id，库存回退不再依赖金额匹配
+    "ALTER TABLE red_packets ADD COLUMN IF NOT EXISTS tier_id INTEGER NULL",
+    "CREATE INDEX IF NOT EXISTS ix_red_packets_tier_id ON red_packets(tier_id)",
+    # 历史记录按当前档位金额回填一次（匹配不到的老测试金额记录保持 NULL）
+    "UPDATE red_packets rp SET tier_id = t.id FROM redpack_tiers t "
+    "WHERE rp.tier_id IS NULL AND rp.amount_fen = t.amount_fen",
 )
 
 
@@ -58,14 +64,14 @@ def ensure_schema() -> None:
 
 def seed_redpack_tiers() -> None:
     """初始化红包档位库存：仅在表为空时插入默认 4 档，绝不覆盖用户已配置的档位。
-    金额单位：分。默认 11.88 / 12.88 / 16.88 / 18.88 元；上限 100/200/300/400。
+    金额单位：分。默认 11.88 / 12.88 / 16.88 / 18.88 元；上限 400/300/200/100。
     用户可在后台修改金额/上限；重启只补空表，不再按金额补档（否则改金额后会重复插入默认档）。
     """
     defaults = (
-        (1188, 100),
-        (1288, 200),
-        (1688, 300),
-        (1888, 400),
+        (1188, 400),
+        (1288, 300),
+        (1688, 200),
+        (1888, 100),
     )
     with engine.begin() as conn:
         existing = conn.execute(text("SELECT COUNT(*) FROM redpack_tiers")).scalar_one()

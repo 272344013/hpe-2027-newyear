@@ -13,6 +13,7 @@ from .routers import (
     admin_users, admin_wxlogs, h5_auth, h5_game, h5_redpacket, h5_rules,
 )
 from .security import hash_password
+from .services.redpack_stock import recalibrate_tiers
 
 
 def _seed() -> None:
@@ -34,6 +35,12 @@ async def lifespan(app: FastAPI):
     ensure_schema()
     seed_redpack_tiers()
     _seed()
+    # 启动时按现有红包记录校准档位库存，修正历史上按金额匹配失败/改档位遗留的脏计数
+    db = SessionLocal()
+    try:
+        recalibrate_tiers(db)
+    finally:
+        db.close()
     yield
 
 

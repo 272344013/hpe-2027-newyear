@@ -6,7 +6,7 @@
 """
 import random
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
@@ -19,6 +19,7 @@ from ..models import GameScore, H5User, RedPacket, RedpackTier
 from ..services.wechat_redpack import WX_STATUS_MAP, query_redpack, send_redpack
 from ..services import wxpay_v3
 from ..services.activity_time import status_dict
+from ..services.redpack_stock import release_stock, find_record_tier, occupy_issued
 
 router = APIRouter(prefix="/api/h5/redpacket", tags=["h5-redpacket"])
 
@@ -30,6 +31,46 @@ PHYSICAL_GIFT_RANK_LIMIT = 30
 
 # 领取串行锁：同一进程内连点/并发只放一笔进来，配合 _draw_tier 的行锁不超发、不重复扣库存
 _CLAIM_LOCK = threading.Lock()
+
+# 已分配（含已发起转账待确认收款）的记录：自发红包起 24 小时内仍可继续领取，
+# 即使已超过活动/红包领取截止时间（逾期才算自动放弃）
+GRACE_HOURS = 24
+
+
+def _within_grace(record: RedPacket | None) -> bool:
+    """该记录是否仍在 24 小时领取有效期内（仅未到账的已分配/已发起记录）。"""
+    if record is None or record.unbound:
+        return False
+    if record.status not in ("allocated", "succeeded", "pending"):
+        return False
+    if not record.created_at:
+        return False
+    return datetime.now() < record.created_at + timedelta(hours=GRACE_HOURS)
+
+
+def _claim_expired(record: RedPacket | None) -> bool:
+    """已分配待领取（含已发起转账待确认收款）超过 24 小时仍未领取到账 → 领取超时。"""
+    if record is None or record.unbound:
+        return False
+    if record.status not in ("allocated", "pending", "succeeded"):
+        return False
+    if not record.created_at:
+        return False
+    return datetime.now() >= record.created_at + timedelta(hours=GRACE_HOURS)
+
+
+def _reserved_valid_until(record: RedPacket | None) -> str:
+    if record is None or not record.created_at:
+        return ""
+    return (record.created_at + timedelta(hours=GRACE_HOURS)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _stock_state(db: Session) -> tuple[int, int]:
+    """各档当前可用名额合计、预占（待确认处理中）合计。"""
+    tiers = db.query(RedpackTier).all()
+    left = sum(max(0, int(t.limit_count) - int(t.issued_count) - int(t.reserved_count)) for t in tiers)
+    reserved = sum(int(t.reserved_count) for t in tiers)
+    return left, reserved
 
 
 def _has_played(user: H5User, db: Session) -> bool:
@@ -92,6 +133,9 @@ def sync_wx_status(record: RedPacket | None, db: Session) -> RedPacket | None:
         return record  # 查询失败保持原状态，下次再查
     record.wx_status = wx
     if mapped and mapped != record.status:
+        # 退回/失败：先按旧状态（pending 预占 / succeeded 已发放）释放名额
+        if mapped in ("failed", "refunded"):
+            release_stock(db, record)
         record.status = mapped
         db.add(record)
         db.commit()
@@ -101,9 +145,18 @@ def sync_wx_status(record: RedPacket | None, db: Session) -> RedPacket | None:
 def _status_dict(record: RedPacket | None, user: H5User, db: Session) -> dict:
     st = status_dict(db)
     rank, physical_gift = _rank_info(user, db)
+    grace = _within_grace(record)
+    expired = _claim_expired(record)
+    stock_left, reserved = _stock_state(db)
     return {
-        "enabled": st["redpack"] == "ongoing",   # D03：开放前/截止后禁用领取
+        "enabled": (st["redpack"] == "ongoing" or grace) and not expired,  # 已分配超24h领取超时后禁用
         "redpack_phase": st["redpack"],          # before | ongoing | ended
+        "grace": grace,                          # 已分配/已发红包且在24小时有效期内（截止后仍可领）
+        "grace_until": _reserved_valid_until(record) if grace else "",
+        "claim_expired": expired,                # 已分配待领取但超过24小时未领取（领取超时）
+        "claim_expired_at": _reserved_valid_until(record) if expired else "",
+        "stock_left": stock_left,                # 各档剩余可分配名额
+        "sold_out": stock_left <= 0 and reserved <= 0,   # 红包已全部发完
         "rank": rank,                            # 当前排行榜名次（未打分为 None）
         "physical_gift": physical_gift,          # 是否实物奖获得者（可兼得，不影响领红包）
         "rank_limit": PHYSICAL_GIFT_RANK_LIMIT,
@@ -195,14 +248,17 @@ def allocate(user: H5User = Depends(get_current_user), db: Session = Depends(get
     """
     with _CLAIM_LOCK:
         st = status_dict(db)
-        if st["redpack"] == "before":
-            raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
-        if st["redpack"] == "ended":
-            raise HTTPException(400, "本次红包领取已结束")
-        if not _has_played(user, db):
-            raise HTTPException(400, "请先完成一场游戏后再领取红包")
-
         record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
+        if _claim_expired(record):
+            raise HTTPException(400, "红包超过24小时未领取，领取超时。")
+        grace = _within_grace(record)
+        if not grace:
+            if st["redpack"] == "before":
+                raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
+            if st["redpack"] == "ended":
+                raise HTTPException(400, "本次红包领取已结束")
+            if not _has_played(user, db):
+                raise HTTPException(400, "请先完成一场游戏后再领取红包")
         # 已领取/处理中：幂等返回，不重复占用库存
         if record and record.status in ("succeeded", "received", "pending"):
             return _status_dict(record, user, db)
@@ -210,21 +266,24 @@ def allocate(user: H5User = Depends(get_current_user), db: Session = Depends(get
         if record and record.status == "allocated":
             return _status_dict(record, user, db)
 
-        # failed：转账失败，复用已分配金额与已占用库存，改回 allocated 供重试
+        # failed：转账失败时不占名额；重试时按原档位重新占用名额并复用已分配金额
         if record and record.status == "failed":
-            record.status = "allocated"
-            record.err_msg = ""
-            db.add(record)
-            db.commit()
-            return _status_dict(record, user, db)
+            tier = find_record_tier(db, record)
+            if tier is not None:
+                record.status = "allocated"
+                record.err_msg = ""
+                occupy_issued(db, record, tier)
+                db.commit()
+                return _status_dict(record, user, db)
 
         # 无记录：新建；refunded：复用原记录（部分唯一索引下同一用户只能有一条未解绑记录）
         tier = _draw_tier(db)
         amount = int(tier.amount_fen)
         if record is None:
-            record = RedPacket(user_id=user.id, amount_fen=amount, status="allocated")
+            record = RedPacket(user_id=user.id, amount_fen=amount, tier_id=tier.id, status="allocated")
         else:  # refunded 等其它终态：复用原行，换新金额重新分配
             record.amount_fen = amount
+            record.tier_id = tier.id
             record.status = "allocated"
             record.err_msg = ""
             record.mch_billno = ""
@@ -245,14 +304,18 @@ def receive(user: H5User = Depends(get_current_user), db: Session = Depends(get_
 
 def _receive(user: H5User, db: Session) -> dict:
     st = status_dict(db)
-    if st["redpack"] == "before":
-        raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
-    if st["redpack"] == "ended":
-        raise HTTPException(400, "本次红包领取已结束")
-    if not _has_played(user, db):
-        raise HTTPException(400, "请先完成一场游戏后再领取红包")
-
     record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
+    if _claim_expired(record):
+        raise HTTPException(400, "红包超过24小时未领取，领取超时。")
+    grace = _within_grace(record)
+    if not grace:
+        if st["redpack"] == "before":
+            raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
+        if st["redpack"] == "ended":
+            raise HTTPException(400, "本次红包领取已结束")
+        if not _has_played(user, db):
+            raise HTTPException(400, "请先完成一场游戏后再领取红包")
+
     # 已领取/处理中：幂等返回
     if record and record.status in ("succeeded", "received", "pending"):
         return _status_dict(record, user, db)
@@ -282,6 +345,7 @@ def _receive(user: H5User, db: Session) -> dict:
         record.actual_amount_fen = transfer_amount
         result, err = wxpay_v3.create_transfer(openid=user.openid, amount_fen=transfer_amount, user_id=user.id)
         if err:
+            release_stock(db, record)   # 当前仍是 allocated，回退已占用的已发放名额
             record.status = "failed"
             record.err_msg = err[:250]
             if result.get("out_bill_no"):
@@ -301,6 +365,7 @@ def _receive(user: H5User, db: Session) -> dict:
     # 现金红包(APIv2)
     billno, err = send_redpack(openid=user.openid, amount_fen=transfer_amount)
     if err:
+        release_stock(db, record)
         record.status = "failed"
         record.err_msg = err[:250]
         db.add(record)
@@ -323,13 +388,17 @@ def claim(user: H5User = Depends(get_current_user), db: Session = Depends(get_db
 
 def _claim(user: H5User, db: Session) -> dict:
     st = status_dict(db)
-    if st["redpack"] == "before":
-        raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始领取")
-    if st["redpack"] == "ended":
-        raise HTTPException(400, "本次红包领取已结束")
-    if not _has_played(user, db):
-        raise HTTPException(400, "请先完成一场游戏后再领取红包")
     record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
+    if _claim_expired(record):
+        raise HTTPException(400, "红包超过24小时未领取，领取超时。")
+    grace = _within_grace(record)
+    if not grace:
+        if st["redpack"] == "before":
+            raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始领取")
+        if st["redpack"] == "ended":
+            raise HTTPException(400, "本次红包领取已结束")
+        if not _has_played(user, db):
+            raise HTTPException(400, "请先完成一场游戏后再领取红包")
     if record is not None:
         if record.status in ("succeeded", "received"):
             raise HTTPException(400, "您已领取过红包，不能重复领取")
@@ -344,8 +413,9 @@ def _claim(user: H5User, db: Session) -> dict:
     tier = _draw_tier(db)
     amount = int(tier.amount_fen)
 
-    record = record or RedPacket(user_id=user.id, amount_fen=amount, status="pending")
+    record = record or RedPacket(user_id=user.id, amount_fen=amount, tier_id=tier.id, status="pending")
     record.amount_fen = amount
+    record.tier_id = tier.id
     record.status = "pending"
     record.err_msg = ""
     db.add(record)
