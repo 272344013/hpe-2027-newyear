@@ -28,6 +28,7 @@
   var TOKEN_KEY = 'hpe2027_h5_token';
   var SNAP_KEY = 'hpe2027_game_snapshot';
   var H5_ORIGIN = window.location.origin;
+  var EMBEDDED = window.parent !== window;
 
   var WORLD = { left: 60, right: 880, floor: 1428, warning: 500, spawnY: 347 };
   var GRAVITY = 3750;          // 旧引擎机制：弹性 0.18 / 空气阻力 0.998
@@ -120,17 +121,20 @@
     roundId: null
   };
 
+  function applyLeaderboard(d) {
+    if (!d) return;
+    state.personalBest = d.my_best || 0;
+    state.myRank = d.my_rank || null;
+    state.realBoard = (d.list || []).map(function (r) {
+      return { nickname: r.nickname || '幸运小羊', best: r.best || 0 };
+    });
+    lsSet(STORAGE_BEST, String(state.personalBest));
+    if ($('#u01Best')) $('#u01Best').textContent = '个人最佳 ' + fmt(state.personalBest);
+    updateHud();
+  }
+
   function loadH5Data() {
-    return api('/api/h5/game/leaderboard').then(function (d) {
-      state.personalBest = d.my_best || 0;
-      state.myRank = d.my_rank || null;
-      state.realBoard = (d.list || []).map(function (r) {
-        return { nickname: r.nickname || '幸运小羊', best: r.best || 0 };
-      });
-      lsSet(STORAGE_BEST, String(state.personalBest));
-      if ($('#u01Best')) $('#u01Best').textContent = '个人最佳 ' + fmt(state.personalBest);
-      updateHud();
-    }).catch(function () {});
+    return api('/api/h5/game/leaderboard').then(applyLeaderboard).catch(function () {});
   }
 
   function fmtRuleTime(s) {
@@ -424,25 +428,58 @@
     try { master.gain.value = muted ? 0 : 1; } catch (e) { /* ignore */ }
   }
 
+  function paintMute() {
+    var el = document.getElementById('gmMute');
+    if (!el) return;
+    if (muted) el.classList.add('is-off'); else el.classList.remove('is-off');
+    el.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  }
+
   function syncMute() {
     var m = readMuted();
-    if (m === muted) return;
+    if (m === muted) { paintMute(); return; }
     muted = m;
     applyMute();
+    paintMute();
+  }
+
+  function bindMuteButton() {
+    var el = document.getElementById('gmMute');
+    if (!el) return;
+    el.addEventListener('click', function () {
+      muted = !muted;
+      try { localStorage.setItem(STORAGE_MUTED, JSON.stringify(muted)); } catch (e) { /* ignore */ }
+      applyMute();
+      paintMute();
+    });
+    paintMute();
   }
 
   /* 画面切换时的配乐策略 */
   function syncAudio(name) {
-    if (name === 'B03' || name === 'B04' || name === 'B05') { setBusHold(true); return; }
-    if (name === 'S03-1' || name === 'S03-2') {
+    var track = null, holdOwn = false;
+    if (name === 'B03' || name === 'B04' || name === 'B05') { holdOwn = true; }
+    else if (name === 'S03-1' || name === 'S03-2') {
       var back = state.rulesReturn;
-      if (['B02', 'B03', 'B04', 'B05', 'B07'].indexOf(back) >= 0) { setBusHold(true); return; }
-      if (AUDIO.trackOf[back]) { setBusHold(false); playTrack(AUDIO.trackOf[back]); }
+      if (['B02', 'B03', 'B04', 'B05', 'B07'].indexOf(back) >= 0) { holdOwn = true; }
+      else if (AUDIO.trackOf[back]) { track = AUDIO.trackOf[back]; }
+    } else if (AUDIO.trackOf[name]) {
+      track = AUDIO.trackOf[name];
+    }
+
+    /* 内嵌在外层 b2 里：开始挑战页 / 排行榜等使用 home 配乐的页面，由外层继续播放 home 配乐
+       （与首页一致、不中断也不叠加），本页不再自己播 home；局内/结算由本页播自己的配乐并通知外层暂停 */
+    if (EMBEDDED && track === 'home') {
+      wantTrack = null;
+      if (curSrc) stopSource(AUDIO.fade);
+      tellParent('hpe2027:audio', { outer: true });
       return;
     }
-    if (!AUDIO.trackOf[name]) return;
+    if (EMBEDDED) tellParent('hpe2027:audio', { outer: false });
+    if (holdOwn) { setBusHold(true); return; }
+    if (!track) return;
     setBusHold(false);
-    playTrack(AUDIO.trackOf[name]);
+    playTrack(track);
   }
 
   var audio = {
@@ -522,6 +559,7 @@
     pageIds.forEach(function (k) { pageEls[k].classList.remove('active'); });
     pageEls[id].classList.add('active');
     stage.classList.toggle('game-mode', id === 'GAME' || id === 'U01');
+    stage.classList.toggle('c-bg-mode', id === 'C01' || id === 'C04' || id === 'C02' || id === 'C03');
   }
 
   function hideModals() {
@@ -800,7 +838,7 @@
     var r = radiusOf(level);
     return {
       level: level, x: x, y: y, vx: vx || 0, vy: vy || 0,
-      r: r, angle: Math.random() * Math.PI * 2, av: (Math.random() - 0.5) * 1.6,
+      r: r, angle: Math.random() * Math.PI * 2, av: (Math.random() - 0.5) * 0.16,
       age: 0, dead: false, merged: false, fresh: false, landed: false,
       settled: false, dropTime: game.age
     };
@@ -926,22 +964,22 @@
       if (b.x - b.r < WORLD.left) {
         b.x = WORLD.left + b.r;
         if (b.vx < 0) b.vx = -b.vx * RESTITUTION;
-        b.av += (b.vy / Math.max(1, b.r)) * 0.06;
+        b.av += (b.vy / Math.max(1, b.r)) * 0.006;
       } else if (b.x + b.r > WORLD.right) {
         b.x = WORLD.right - b.r;
         if (b.vx > 0) b.vx = -b.vx * RESTITUTION;
-        b.av -= (b.vy / Math.max(1, b.r)) * 0.06;
+        b.av -= (b.vy / Math.max(1, b.r)) * 0.006;
       }
       // floor
       if (b.y + b.r > WORLD.floor) {
         b.y = WORLD.floor - b.r;
         if (b.vy > 0) b.vy = -b.vy * 0.12;
         b.vx *= 0.94;
-        b.av = b.av * 0.6 + (b.vx / Math.max(1, b.r)) * 0.55;
+        b.av = b.av * 0.6 + (b.vx / Math.max(1, b.r)) * 0.055;
         landBody(b);
       }
       b.av *= 0.997;
-      if (b.av > 8) b.av = 8; else if (b.av < -8) b.av = -8;
+      if (b.av > 0.8) b.av = 0.8; else if (b.av < -0.8) b.av = -0.8;   /* 最快转速为原来的 1/10 */
     }
 
     // body-body collisions & merges
@@ -989,8 +1027,8 @@
         var friction = vt * 0.05;
         A.vx += friction * tx; A.vy += friction * ty;
         B.vx -= friction * tx; B.vy -= friction * ty;
-        A.av += vt / Math.max(1, A.r) * 0.012;
-        B.av -= vt / Math.max(1, B.r) * 0.012;
+        A.av += vt / Math.max(1, A.r) * 0.0012;
+        B.av -= vt / Math.max(1, B.r) * 0.0012;
         landBody(A);
         landBody(B);
       }
@@ -1012,7 +1050,7 @@
     if (next > game.maxLevel) game.maxLevel = Math.min(8, next);
     if (next <= 8) {
       var nb = makeBody(next, info.x, info.y, info.vx * 0.35, info.vy * 0.35);
-      nb.av = (Math.random() - 0.5) * 3;
+      nb.av = (Math.random() - 0.5) * 0.3;
       game.bodies.push(nb);
     }
     sfx('merge');
@@ -1067,6 +1105,8 @@
         var counted = !!d.counted;
         var result = { counted: counted, best: Math.max(state.personalBest, score), rank: state.myRank || null };
         return api('/api/h5/game/leaderboard').then(function (lb) {
+          /* 刷新本地榜单缓存：结算后进排行榜/分享页立即显示最新成绩 */
+          applyLeaderboard(lb);
           result.best = lb.my_best || result.best;
           result.rank = lb.my_rank || result.rank;
         }).catch(function () {}).then(function () {
@@ -1402,6 +1442,15 @@
     appendRankRows(50);
     $('#rankViewport').scrollTop = 0;
     updateRankThumb();
+    /* 每次进排行榜都重新拉最新榜单（含本人刚刷新的成绩），拉到后重绘 */
+    loadH5Data().then(function () {
+      if (state.screen !== 'C02') return;
+      $('#rankList').innerHTML = '';
+      rankShown = 0;
+      appendRankRows(50);
+      refreshMyScore();
+      updateRankThumb();
+    });
   }
 
   /* 海报分层骨架：合成后 poster 被清空只留一张图，重复进入时用此模板恢复，
@@ -1654,6 +1703,7 @@
    * ------------------------------------------------------------------ */
   function boot() {
     fitStage();
+    bindMuteButton();
     var params = new URLSearchParams(location.search);
     var embedded = window.parent !== window;
     /* ?dev=1：游戏页显示「结束游戏」按钮，直接用当前分数进成绩页，方便测试分享/海报。

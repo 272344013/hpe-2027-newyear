@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
-<title>2027 HPE New Year · 好运合合乐</title>
-<link rel="stylesheet" href="../css/style.css?v=20261218p">
+<title>2027 HPE 新年活动</title>
+<link rel="stylesheet" href="../css/style.css?v=20261221d">
 </head>
 <body>
 <!-- 资源加载中遮罩：浅灰半透明，所有资源加载完成后自动关闭 -->
 <div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:transparent;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
-  <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">资源加载中…</div>
+  <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">加载中…</div>
 </div>
 <div id="viewport">
   <div id="stage">
@@ -20,6 +20,14 @@
       <img class="decor-left" src="../images/decor-left.webp" alt="">
       <img class="decor-right" src="../images/decor-left.webp" alt="">
       <img class="decor-bottom" src="../images/decor-bottom.webp" alt="">
+    </div>
+
+    <!-- 排行榜 / 成绩 / 分享成绩页背景：与红包领取页一致（bg-1672 + 花 + 底部云） -->
+    <div class="c-bg-layer" id="cBgLayer" aria-hidden="true">
+      <img class="c-bg-img" src="../images/b2/bg-1672.webp" alt="">
+      <img class="c-decor-left" src="../images/b2/decor-left.webp" alt="">
+      <img class="c-decor-right" src="../images/b2/decor-right.webp" alt="">
+      <img class="c-decor-bottom" src="../images/b2/decor-bottom.webp" alt="">
     </div>
 
     <!-- ============ B01 游戏首页 ============ -->
@@ -557,10 +565,20 @@
       </div>
     </section>
 
+    <!-- 背景音乐开关：右上角常驻 -->
+    <div class="gm-mute" id="gmMute" role="button" aria-label="背景音乐开关">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="gm-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
     <div class="toast" id="toast"></div>
   </div>
 </div>
-<script src="../js/game.js?v=20261220e"></script>
+<script src="../js/game.js?v=20261221d"></script>
 <script>
 /* 资源加载中遮罩：所有图片/样式/脚本加载完成（window load）后淡出关闭；最长 15 秒兜底 */
 (function () {

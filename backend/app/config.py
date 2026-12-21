@@ -58,7 +58,7 @@ class Settings:
     TRANSFER_SCENE_ID: str = os.environ.get("TRANSFER_SCENE_ID", "1000")
     TRANSFER_CERT_PEM: str = os.environ.get("TRANSFER_CERT_PEM", "/app/cert/apiclient_cert.pem")
     TRANSFER_KEY_PEM: str = os.environ.get("TRANSFER_KEY_PEM", "/app/cert/apiclient_key.pem")
-    TRANSFER_REMARK: str = os.environ.get("TRANSFER_REMARK", "好运合合乐游戏奖励")
+    TRANSFER_REMARK: str = os.environ.get("TRANSFER_REMARK", "喜气洋洋，福运满堂！")
     TRANSFER_ACT_NAME: str = os.environ.get("TRANSFER_ACT_NAME", "2027 HPE新年活动")
     TRANSFER_REWARD_DESC: str = os.environ.get("TRANSFER_REWARD_DESC", "参与新年活动游戏奖励")
 

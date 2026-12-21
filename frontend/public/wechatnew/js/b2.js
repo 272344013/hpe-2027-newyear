@@ -223,6 +223,15 @@
   var curTrack = null, curSrc = null, curStartAt = 0, curOffset = 0;
   var wantTrack = null, unlocked = false, duckTimer = 0;
   var lastAt = {}, playCount = {}, muted = read(KEY_MUTED, false) === true;
+  var gameOpen = false;        /* 游戏 iframe 打开期间 */
+  var outerSuppressed = false;  /* 游戏内局内/结算配乐接管期间：外层 home 配乐暂停 */
+
+  function paintMute() {
+    var el = document.getElementById('b2Mute');
+    if (!el) return;
+    if (muted) el.classList.add('is-off'); else el.classList.remove('is-off');
+    el.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  }
 
   function nowMs() { return new Date().getTime(); }
   function hasAudio() { return !!(window.AudioContext || window.webkitAudioContext); }
@@ -352,8 +361,27 @@
   }
 
   B2.audio = {
-    /* 状态切换时调用 */
-    track: function (state) { var n = A.trackOf[state]; if (n) playTrack(n); },
+    /* 状态切换时调用；游戏打开期间只记录目标曲目，不播放 */
+    track: function (state) {
+      var n = A.trackOf[state];
+      if (!n) return;
+      if (outerSuppressed) { wantTrack = n; return; }
+      playTrack(n);
+    },
+    /* 暂停/恢复外层 home 配乐（游戏内局内/结算配乐接管时暂停；回到开始挑战页/排行榜/关闭游戏后恢复） */
+    hold: function (on) {
+      on = !!on;
+      if (on === outerSuppressed) return;
+      outerSuppressed = on;
+      if (outerSuppressed) {
+        if (curTrack) { wantTrack = curTrack; stopCurrent(); }
+        return;
+      }
+      if (muted) return;
+      if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
+      if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
+      else if (curTrack) playTrack(curTrack);
+    },
     /* 软 duck：金额揭晓等庆祝音期间压低配乐 */
     duck: function (sec) {
       if (!bgmBus || !actx) return;
@@ -367,15 +395,31 @@
     setMuted: function (on) {
       muted = !!on;
       write(KEY_MUTED, muted);
+      paintMute();
       if (muted) {
         if (curTrack) { wantTrack = curTrack; stopCurrent(); }
       } else {
         if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
+        if (outerSuppressed) return;
         if (wantTrack) {
           var t = wantTrack; wantTrack = null; playTrack(t);
         } else if (curTrack) {
           playTrack(curTrack);
         }
+      }
+    },
+    /* 游戏 iframe 里切换开关后（同源 localStorage 变化）同步外层静音状态与图标 */
+    syncFromStorage: function () {
+      var m = read(KEY_MUTED, false) === true;
+      if (m === muted) { paintMute(); return; }
+      muted = m;
+      paintMute();
+      if (muted) {
+        if (curTrack) { wantTrack = curTrack; stopCurrent(); }
+      } else if (!outerSuppressed) {
+        if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
+        if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
+        else if (curTrack) playTrack(curTrack);
       }
     },
     /* 调试/自检用 */
@@ -524,7 +568,7 @@
     var expired = claimExpired();
     var gray = blocked || soldOut || expired;
     [['claim-home', 'btn-claim-03.webp', 'btn-claimed-03.webp'],
-     ['claim', 'btn-claim-07.webp', 'btn-claimed-07.webp']].forEach(function (cfg) {
+     ['claim', 'btn-claim-03.webp', 'btn-claimed-03.webp']].forEach(function (cfg) {
       var btn = $('.b2-btn[data-act="' + cfg[0] + '"]');
       if (!btn) return;
       var img = $('img', btn);
@@ -651,6 +695,9 @@
       if (scroller) scroller.scrollTop = 0;   /* 进入状态一律回到顶部 */
     }
 
+    var muteEl = document.getElementById('b2Mute');
+    if (muteEl) muteEl.hidden = (name === '01');
+
     if (name !== '01' && name !== '02') paintWhen();
     if (basePage === '04') paintAddress();
     if (basePage === '02') paintLogin();
@@ -680,7 +727,7 @@
     current = name;
 
     if (!opts.silent) {
-      try { document.title = titleOf(name); } catch (e) { /* ignore */ }
+      try { document.title = TITLE; } catch (e) { /* ignore */ }
     }
 
     if (name === '01') {
@@ -689,17 +736,9 @@
     }
   }
 
-  function titleOf(name) {
-    var map = {
-      '01': '好运合合乐', '02': '员工登录 · 好运合合乐', '03': '好运合合乐',
-      '04': '收件信息 · 好运合合乐', '05': '选择地区 · 好运合合乐',
-      '06': '填写须知 · 好运合合乐', '07': '新年红包 · 好运合合乐',
-      '08': '红包已发放 · 好运合合乐', '08A': '恭喜获得红包 · 好运合合乐',
-      '10A': '活动规则 · 好运合合乐', '10B': '活动规则 · 好运合合乐',
-      '11': '红包领取规则 · 好运合合乐', '12': '活动已结束 · 好运合合乐'
-    };
-    return map[name] || '好运合合乐';
-  }
+  /* 标题固定统一，不随页面变化 */
+  var TITLE = '2027 HPE 新年活动';
+  function titleOf() { return TITLE; }
 
   function go(name) {
     if (readHash() === name) {
@@ -1251,7 +1290,8 @@
     var dev = '';
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html?v=20261220e' + dev + '#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261221d' + dev + '#' + (page || 'B01');
+    /* 开始挑战页/排行榜与首页共用 home 配乐：外层不暂停，由游戏页内通知何时接管 */
     frame.hidden = false;
   }
   function closeGame() {
@@ -1259,6 +1299,7 @@
     var iframe = $('#b2GameIframe');
     if (frame) frame.hidden = true;
     if (iframe) { try { iframe.src = ''; } catch (e) {} }
+    B2.audio.hold(false);   /* 关闭游戏：恢复外层 home 配乐（按当前开关状态） */
     go(B2.ended() ? '12' : '03');
   }
   function bindGameMessages() {
@@ -1267,6 +1308,10 @@
       var d = e.data;
       if (!d || typeof d !== 'object') return;
       if (d.type === 'hpe2027:home') closeGame();
+      else if (d.type === 'hpe2027:audio') {
+        /* 游戏页通知：局内/结算配乐由游戏页播（outer:false → 暂停外层 home）；回到 home 配乐页（outer:true → 恢复外层） */
+        B2.audio.hold(!(d.payload && d.payload.outer));
+      }
       else if (d.type === 'hpe2027:merchant-transfer-result') {
         var msg = (d.payload && d.payload.msg) || '';
         var cb = window.__transferDone;
@@ -1384,7 +1429,8 @@
       leave(rulesFrom);
     },
     'tab-a': function () { if (current !== '10A') { B2.sfx('tap'); go('10A'); } },
-    'tab-b': function () { if (current !== '10B') { B2.sfx('tap'); go('10B'); } }
+    'tab-b': function () { if (current !== '10B') { B2.sfx('tap'); go('10B'); } },
+    mute: function () { B2.sfx('tap'); B2.audio.setMuted(!muted); }
   };
 
   /* 动作 -> 专属音效。'' 表示由动作内部或弹层自身发声，不再叠加 tap */
@@ -1393,10 +1439,13 @@
     area: '', notice: '', rule: '',
     'amount-close': 'close', 'rule-close': 'close', 'notice-close': 'close', 'area-cancel': 'close',
     home: 'close', 'rules-ok': 'close',
-    'area-ok': 'ok'
+    'area-ok': 'ok',
+    mute: ''
   };
 
   function dispatch(e) {
+    /* 外链（如收件信息里的「填写须知」）：交给浏览器默认跳转，不拦点击 */
+    if (e.target.closest && e.target.closest('a[href]')) return;
     var el = e.target.closest ? e.target.closest('[data-act]') : null;
     if (!el) return;
     if (el.classList.contains('b2-btn') && el.classList.contains('is-disabled')) return;
@@ -1447,6 +1496,10 @@
     fillText();
     bindAddress();
     bindAudio();
+    paintMute();
+    on(window, 'storage', function (e) {
+      if (!e.key || e.key === KEY_MUTED) B2.audio.syncFromStorage();
+    });
     bindGameMessages();
     setupDevLogout();
 

@@ -1,16 +1,16 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN" class="b2-html">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
-<title>2027 HPE New Year · 好运合合乐</title>
-<link rel="stylesheet" href="../css/b2.css?v=20261217w">
+<title>2027 HPE 新年活动</title>
+<link rel="stylesheet" href="../css/b2.css?v=20261221d">
 </head>
 <body class="b2-body b2-app" data-page="spa">
 <!-- 资源加载中遮罩：浅灰半透明，所有资源加载完成后自动关闭 -->
 <div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:transparent;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
-  <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">资源加载中…</div>
+  <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">加载中…</div>
 </div>
 <div class="b2-viewport">
   <div class="b2-stage" id="b2Stage">
@@ -168,7 +168,7 @@
               <img id="b2CheckOff" src="../images/b2/checkbox-off.webp" alt="未勾选">
               <img id="b2CheckOn" src="../images/b2/checkbox-on.webp" alt="已勾选" hidden>
             </span>
-            <span class="b2-p04-agree-text">我已阅读并知晓<span class="b2-u" data-act="notice">填写须知</span></span>
+            <span class="b2-p04-agree-text">我已阅读并知晓<a class="b2-u" href="https://www.hpe.com/cn/zh/legal/privacy.html" target="_blank" rel="noopener noreferrer">填写须知</a></span>
           </div>
 
           <div class="b2-btn is-disabled b2-p04-save" data-act="save" data-when="unagreed">
@@ -196,15 +196,14 @@
           <div class="b2-t is-cream is-bold is-center b2-p07-slogan">好运与你相伴</div>
           <img class="b2-p07-art" src="../images/b2/art-packet.webp" alt="">
 
-          <div class="b2-t is-cream b2-p07-body">活动期间完成一场游戏，<br>即可在红包开放时间内领取随机红包。<br>每人限领一个。</div>
-          <div class="b2-t is-cream is-center b2-p07-note">红包有效期24小时，请及时领取，逾期不补。</div>
+          <div class="b2-t is-cream b2-p07-body">活动期间完成一场游戏，即可在红包开放时间内领取随机红包。每人限领一个。</div>
 
           <div class="b2-btn b2-p07-claim" data-act="claim" data-when="unclaimed">
-            <img src="../images/b2/btn-claim-07.webp" alt="">
+            <img src="../images/b2/btn-claim-03.webp" alt="">
             <span class="b2-label">领取红包</span>
           </div>
           <div class="b2-btn is-gray b2-p07-claimed" data-act="claimed-home" data-when="claimed" hidden>
-            <img src="../images/b2/btn-claimed-07.webp" alt="">
+            <img src="../images/b2/btn-claimed-03.webp" alt="">
             <span class="b2-label">已领取</span>
           </div>
 
@@ -440,6 +439,16 @@
       </div>
     </div>
 
+    <!-- 背景音乐开关：除加载页外右上角常驻 -->
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
     <div class="b2-toast" id="b2Toast"></div>
 
   </div>
@@ -450,7 +459,7 @@
   <iframe id="b2GameIframe" src="" title="好运合合乐游戏" allow="autoplay"></iframe>
 </div>
 <script src="../js/china-area.js?v=20261217w"></script>
-<script src="../js/b2.js?v=20261220e"></script>
+<script src="../js/b2.js?v=20261221d"></script>
 <script>
 /* 资源加载中遮罩：所有图片/样式/脚本加载完成（window load）后淡出关闭；最长 15 秒兜底 */
 (function () {

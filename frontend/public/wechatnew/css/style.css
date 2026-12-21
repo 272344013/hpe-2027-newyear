@@ -344,3 +344,24 @@ img{display:block;border:0;}
   background:rgba(3,50,38,.9);color:var(--cream);font-size:0.3rem;padding:0.2rem 0.34rem;border-radius:0.14rem;
   opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:200;white-space:nowrap;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* ---------- C01/C04/C02/C03：与红包领取页一致的背景 ---------- */
+.c-bg-layer{position:absolute;inset:0;z-index:0;display:none;pointer-events:none;}
+#stage.c-bg-mode .c-bg-layer{display:block;}
+#stage.c-bg-mode .stage-bg,#stage.c-bg-mode .decor-layer{display:none;}
+.c-bg-img{position:absolute;left:0;top:0;width:100%;height:100%;}
+.c-decor-left{position:absolute;left:-0.7rem;top:1.16rem;width:2.45rem;height:1.38rem;object-fit:contain;}
+.c-decor-right{position:absolute;left:7.85rem;top:2.9rem;width:2.4rem;height:1.35rem;object-fit:contain;}
+.c-decor-bottom{position:absolute;left:0;bottom:0;width:9.4rem;height:1.42rem;object-fit:fill;}
+
+/* ---------- 背景音乐开关（右上角） ---------- */
+.gm-mute{
+  position:absolute;right:0.08rem;top:0.12rem;width:0.52rem;height:0.52rem;z-index:70;border-radius:50%;
+  background:rgba(255,241,207,.92);color:#07533D;
+  display:flex;align-items:center;justify-content:center;padding:0.09rem;
+  box-shadow:0 0.03rem 0.1rem rgba(1,45,34,.25);cursor:pointer;
+}
+.gm-mute svg{width:100%;height:100%;display:block;}
+.gm-mute .gm-mute-slash{display:none;}
+.gm-mute.is-off{opacity:.88;}
+.gm-mute.is-off .gm-mute-slash{display:block;}
