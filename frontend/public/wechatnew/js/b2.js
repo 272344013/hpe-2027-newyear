@@ -229,6 +229,8 @@
   var restorePending = false;   /* 从后台/浮窗回来：等待重建当前曲目 */
   var hiddenSuspended = false;  /* 页面隐藏时挂起过 AudioContext */
   var needGestureRebuild = false; /* 页面隐藏过：回来后的第一次手势强制重建 AudioContext（iOS 上下文可能已挂死） */
+  var playGen = 0;              /* 播放代次：每次停/切/重建都递增，异步解码回调只认最新代次，避免重复建声源 */
+  var restoreTimer = 0;         /* 恢复定时器：同一轮恢复只允许一条定时重试 */
 
   function paintMute() {
     var el = document.getElementById('b2Mute');
@@ -308,6 +310,8 @@
   }
 
   function stopCurrent() {
+    playGen++;
+    if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     if (curSrc) {
       try {
         curOffset = ((actx.currentTime - curStartAt) + curOffset) % (bufCache['bgm:' + curTrack] ? bufCache['bgm:' + curTrack].duration : 1);
@@ -323,6 +327,8 @@
     if (!name || name === curTrack) return;
     if (muted) { wantTrack = name; return; }
     if (!ensureCtx() || !unlocked) { wantTrack = name; return; }
+    playGen++;
+    var gen = playGen;
     var prev = curSrc, prevGain = null;
     if (curTrack) {
       /* 旧曲目单独一条 gain 做淡出，避免影响新曲目 */
@@ -344,7 +350,9 @@
     var from = curOffset || 0;
     curOffset = 0;
     loadBuf('bgm:' + name, function (buf) {
-      if (!buf || curTrack !== name) return;
+      if (!buf) { if (gen === playGen && curTrack === name) curTrack = null; return; }
+      if (gen !== playGen || curTrack !== name) return;
+      if (curSrc) { try { curSrc.stop(0); } catch (e2) { /* ignore */ } curSrc = null; }
       try {
         var src = actx.createBufferSource();
         src.buffer = buf;
@@ -372,6 +380,7 @@
     if (actx.state !== 'running') return;          /* 还没恢复：等下一次手势再试 */
     if (muted) { restorePending = false; return; }
     if (outerSuppressed) return;                   /* 游戏接管中：保留标记，等 hold(false) */
+    if (curTrack && !curSrc) { restorePending = false; return; } /* 当前曲目还在解码加载，等回调建源，不重复发起 */
     restorePending = false;
     var name = curTrack || wantTrack;
     if (!name) return;
@@ -382,16 +391,18 @@
 
   function resumeAudio() {
     if (!actx || muted) return;
+    if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     restorePending = true;
+    var gen = playGen;
     if (actx.state !== 'running') {
       try {
         var p = actx.resume ? actx.resume() : null;
-        if (p && p.then) p.then(tryRestore, function () { /* 等下一次手势 */ });
+        if (p && p.then) p.then(function () { if (gen === playGen) tryRestore(); }, function () { /* 等下一次手势 */ });
         else tryRestore();
       } catch (e) { /* 等下一次手势 */ }
     }
     tryRestore();
-    window.setTimeout(tryRestore, 250);
+    restoreTimer = window.setTimeout(function () { restoreTimer = 0; tryRestore(); }, 250);
   }
 
   /* iOS 微信浮窗/后台后 AudioContext 可能整个挂死（state 有时仍报 running 但无输出），
@@ -401,25 +412,31 @@
     needGestureRebuild = false;
     if (!actx || muted || outerSuppressed) return;
     var name = curTrack || wantTrack;
-    var old = actx;
+    var old = actx, oldSrc = curSrc, oldMaster = master;
+    playGen++;
+    if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     actx = null; master = null; bgmBus = null; sfxBus = null;
     curSrc = null; curTrack = null; curOffset = 0; curStartAt = 0;
     restorePending = false;
     bufCache = {}; bufLoading = {};            /* 音频缓冲绑定上下文，清空重新解码 */
+    /* 先彻底停掉旧上下文里的循环声源并静音，再关闭（close 失败或延迟时旧声源不会继续响） */
+    try { if (oldSrc) oldSrc.stop(0); } catch (e) { /* ignore */ }
+    try { if (oldMaster) oldMaster.gain.value = 0; } catch (e) { /* ignore */ }
     try { if (old && old.close) old.close(); } catch (e) { /* ignore */ }
     if (!name) return;
     wantTrack = name;
     if (!ensureCtx()) { wantTrack = name; return; }
     unlocked = true;
     restorePending = true;
+    var gen = playGen;
     if (actx.state !== 'running' && actx.resume) {
       try {
         var p = actx.resume();
-        if (p && p.then) p.then(function () { restorePending = true; tryRestore(); }, function () { /* ignore */ });
+        if (p && p.then) p.then(function () { if (gen === playGen) { restorePending = true; tryRestore(); } }, function () { /* ignore */ });
       } catch (e) { /* ignore */ }
     }
     tryRestore();
-    window.setTimeout(tryRestore, 200);
+    restoreTimer = window.setTimeout(function () { restoreTimer = 0; if (gen === playGen) tryRestore(); }, 200);
   }
 
   /* 通知内嵌游戏页同步页面状态（同源） */
@@ -1407,7 +1424,7 @@
     var dev = '';
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html?v=20261221i' + dev + '#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261221k' + dev + '#' + (page || 'B01');
     /* 开始挑战页/排行榜与首页共用 home 配乐：外层不暂停，由游戏页内通知何时接管 */
     frame.hidden = false;
   }

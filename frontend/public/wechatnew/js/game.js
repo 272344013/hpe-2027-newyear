@@ -268,6 +268,8 @@
   var restorePending = false;   /* 从后台/浮窗回来：等待重建当前曲目 */
   var hiddenSuspended = false;  /* 页面隐藏时挂起过 AudioContext */
   var needGestureRebuild = false; /* 页面隐藏过：回来后的第一次手势强制重建 AudioContext */
+  var playGen = 0;              /* 播放代次：每次停/切/重建都递增，异步解码回调只认最新代次，避免重复建声源 */
+  var restoreTimer = 0;         /* 恢复定时器：同一轮恢复只允许一条定时重试 */
   var lastAt = {}, sfxWaiting = 0, playCount = {}, muted = readMuted();
 
   function readMuted() {
@@ -348,6 +350,8 @@
   }
 
   function stopSource(sec) {
+    playGen++;
+    if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     var src = curSrc, g = curGain;
     curSrc = null;
     curGain = null;
@@ -367,10 +371,13 @@
     if (!name || name === curTrack) return;
     if (!ensureCtx() || !unlocked) { wantTrack = name; return; }
     if (curTrack) stopSource(AUDIO.fade);
+    playGen++;
+    var gen = playGen;
     curTrack = name;
     loadBuf('bgm:' + name, function (buf) {
-      if (!buf) { if (curTrack === name) curTrack = null; return; }   /* 载入失败允许下次重试 */
-      if (curTrack !== name) return;
+      if (!buf) { if (gen === playGen && curTrack === name) curTrack = null; return; }   /* 载入失败允许下次重试 */
+      if (gen !== playGen || curTrack !== name) return;
+      if (curSrc) { try { curSrc.stop(0); } catch (e2) { /* ignore */ } curSrc = null; curGain = null; }
       try {
         var src = actx.createBufferSource();
         src.buffer = buf;
@@ -494,6 +501,7 @@
     if (actx.state !== 'running') return;
     if (muted) { restorePending = false; return; }
     if (held) return;
+    if (curTrack && !curSrc) { restorePending = false; return; } /* 当前曲目还在解码加载，等回调建源，不重复发起 */
     restorePending = false;
     var name = curTrack || wantTrack;
     if (!name) return;
@@ -504,16 +512,18 @@
 
   function resumeAudio() {
     if (!actx || muted) return;
+    if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     restorePending = true;
+    var gen = playGen;
     if (actx.state !== 'running') {
       try {
         var p = actx.resume ? actx.resume() : null;
-        if (p && p.then) p.then(tryRestore, function () { /* 等下一次手势 */ });
+        if (p && p.then) p.then(function () { if (gen === playGen) tryRestore(); }, function () { /* 等下一次手势 */ });
         else tryRestore();
       } catch (e) { /* 等下一次手势 */ }
     }
     tryRestore();
-    window.setTimeout(tryRestore, 250);
+    restoreTimer = window.setTimeout(function () { restoreTimer = 0; tryRestore(); }, 250);
   }
 
   /* 浮窗/切后台后 iOS AudioContext 可能整体挂死（state 仍报 running 但无输出），
@@ -523,25 +533,32 @@
     if (!actx || muted) return;
     var name = curTrack || wantTrack;
     if (EMBEDDED && name === 'home') name = null;   /* 内嵌时 home 配乐由外层负责 */
-    var old = actx;
+    var old = actx, oldSrc = curSrc, oldGain = curGain, oldMaster = master;
+    playGen++;
+    if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     actx = null; master = null; bgmBus = null; sfxBus = null;
     curSrc = null; curGain = null; curTrack = null;
     restorePending = false;
     bufCache = {}; bufLoading = {};
+    /* 先彻底停掉旧上下文里的循环声源并静音，再关闭（close 失败或延迟时旧声源不会继续响） */
+    try { if (oldSrc) oldSrc.stop(0); } catch (e) { /* ignore */ }
+    try { if (oldGain) oldGain.gain.value = 0; } catch (e) { /* ignore */ }
+    try { if (oldMaster) oldMaster.gain.value = 0; } catch (e) { /* ignore */ }
     try { if (old && old.close) old.close(); } catch (e) { /* ignore */ }
     if (!name) return;
     unlocked = true;
     wantTrack = name;
     if (!ensureCtx()) { wantTrack = name; return; }
     restorePending = true;
+    var gen = playGen;
     if (actx.state !== 'running' && actx.resume) {
       try {
         var p = actx.resume();
-        if (p && p.then) p.then(function () { restorePending = true; tryRestore(); }, function () { /* ignore */ });
+        if (p && p.then) p.then(function () { if (gen === playGen) { restorePending = true; tryRestore(); } }, function () { /* ignore */ });
       } catch (e) { /* ignore */ }
     }
     tryRestore();
-    window.setTimeout(tryRestore, 200);
+    restoreTimer = window.setTimeout(function () { restoreTimer = 0; if (gen === playGen) tryRestore(); }, 200);
   }
 
   var audio = {
