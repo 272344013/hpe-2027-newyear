@@ -20,7 +20,7 @@ export default function H5App() {
     document.title = '2027 HPE 新年活动'
     const search = window.location.search || ''
     // 版本号防止手机浏览器缓存旧版 index.html / b2.js
-    const version = '?v=20261221k'
+    const version = '?v=20261221l'
     const rest = search ? (search.charAt(0) === '?' ? '&' + search.slice(1) : search) : ''
     setIframeSrc(DESIGN_URL + version + rest)
 

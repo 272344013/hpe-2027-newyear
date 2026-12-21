@@ -1424,7 +1424,7 @@
     var dev = '';
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html?v=20261221k' + dev + '#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261221l' + dev + '#' + (page || 'B01');
     /* 开始挑战页/排行榜与首页共用 home 配乐：外层不暂停，由游戏页内通知何时接管 */
     frame.hidden = false;
   }

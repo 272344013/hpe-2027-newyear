@@ -5,7 +5,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <title>2027 HPE 新年活动</title>
-<link rel="stylesheet" href="../css/b2.css?v=20261221k">
+<link rel="stylesheet" href="../css/b2.css?v=20261221l">
+    <script>
+      /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起，
+         这里在微信桥就绪 / 页面加载完成 / 回到前台时主动调用 hideToolbar 收起（无需签名，失败静默） */
+      (function () {
+        function hideBar() {
+          try {
+            if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+            if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+          } catch (e) { /* ignore */ }
+        }
+        hideBar();
+        document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+        window.addEventListener('load', hideBar);
+        window.addEventListener('pageshow', hideBar);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+        [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+      })();
+    </script>
 </head>
 <body class="b2-body b2-app" data-page="spa">
 <!-- 资源加载中遮罩：浅灰半透明，所有资源加载完成后自动关闭 -->
@@ -463,7 +481,7 @@
   <iframe id="b2GameIframe" src="" title="好运合合乐游戏" allow="autoplay"></iframe>
 </div>
 <script src="../js/china-area.js?v=20261217w"></script>
-<script src="../js/b2.js?v=20261221k"></script>
+<script src="../js/b2.js?v=20261221l"></script>
 <script>
 /* 资源加载中遮罩：所有图片/样式/脚本加载完成（window load）后淡出关闭；最长 15 秒兜底 */
 (function () {

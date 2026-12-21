@@ -7,6 +7,24 @@
     <style>
       html, body, #root { margin: 0; padding: 0; width: 100%; min-height: 100%; background: #064d3d; }
     </style>
+    <script>
+      /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起，
+         这里在微信桥就绪 / 页面加载完成 / 回到前台时主动调用 hideToolbar 收起（无需签名，失败静默） */
+      (function () {
+        function hideBar() {
+          try {
+            if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+            if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+          } catch (e) { /* ignore */ }
+        }
+        hideBar();
+        document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+        window.addEventListener('load', hideBar);
+        window.addEventListener('pageshow', hideBar);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+        [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
