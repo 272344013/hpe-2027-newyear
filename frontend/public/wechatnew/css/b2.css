@@ -261,27 +261,74 @@ body.b2-body{
 .b2-is-locked .b2-canvas > .b2-t,
 .b2-is-locked .b2-canvas > .b2-field{pointer-events:none;}
 
-/* toast */
+/* toast：深绿金色描边胶囊 */
 .b2-toast{
   position:absolute;
-  left:50%;
-  top:7.6rem;
-  -webkit-transform:translate(-50%,0.1rem);
-  transform:translate(-50%,0.1rem);
-  background:rgba(3,50,38,.9);
-  color:var(--b2-cream);
+  left:0;
+  right:0;
+  top:7.3rem;
+  width:-webkit-fit-content;
+  width:-moz-fit-content;
+  width:fit-content;
+  max-width:8.5rem;
+  margin-left:auto;
+  margin-right:auto;
+  -webkit-box-sizing:border-box;
+  box-sizing:border-box;
+  -webkit-transform:translateY(0.16rem) scale(.96);
+  transform:translateY(0.16rem) scale(.96);
+  background:linear-gradient(160deg,rgba(8,74,56,.96),rgba(3,42,32,.96));
+  color:#fff6df;
   font-size:0.3rem;
-  line-height:1.2;
-  padding:0.2rem 0.34rem;
-  border-radius:0.14rem;
+  font-weight:600;
+  line-height:1.45;
+  letter-spacing:0.01rem;
+  text-align:center;
+  padding:0.22rem 0.46rem;
+  border-radius:999px;
+  border:0.025rem solid rgba(255,213,140,.75);
+  box-shadow:0 0.08rem 0.28rem rgba(0,28,20,.45),inset 0 0.02rem 0 rgba(255,255,255,.14);
+  white-space:normal;
+  word-break:break-word;
   opacity:0;
   pointer-events:none;
   -webkit-transition:opacity .2s,-webkit-transform .2s;
   transition:opacity .2s,transform .2s;
   z-index:200;
-  white-space:nowrap;
 }
-.b2-toast.is-show{opacity:1;-webkit-transform:translate(-50%,0);transform:translate(-50%,0);}
+.b2-toast.is-show{opacity:1;-webkit-transform:translateY(0) scale(1);transform:translateY(0) scale(1);}
+/* 超时/警示类提示：暖金底+深红字，带感叹号徽标 */
+.b2-toast.is-warn{
+  display:-webkit-box;
+  display:-webkit-flex;
+  display:flex;
+  -webkit-box-align:center;
+  -webkit-align-items:center;
+  align-items:center;
+  -webkit-box-pack:center;
+  -webkit-justify-content:center;
+  justify-content:center;
+  gap:0.14rem;
+  background:linear-gradient(160deg,#fff8e8,#ffeac2);
+  color:#9a2f14;
+  border-color:rgba(226,150,60,.85);
+  box-shadow:0 0.08rem 0.28rem rgba(60,24,0,.35),inset 0 0.02rem 0 rgba(255,255,255,.7);
+}
+.b2-toast.is-warn::before{
+  content:"!";
+  -webkit-box-flex:0;
+  -webkit-flex:0 0 auto;
+  flex:0 0 auto;
+  width:0.34rem;
+  height:0.34rem;
+  border-radius:50%;
+  background:#c8451f;
+  color:#fff8e8;
+  font-size:0.24rem;
+  font-weight:700;
+  line-height:0.34rem;
+  text-align:center;
+}
 
 /* 链接（带下划线） */
 .b2-link{
@@ -650,3 +697,16 @@ body.b2-body{
 .b2-mute .b2-mute-slash{display:none;}
 .b2-mute.is-off{opacity:.88;}
 .b2-mute.is-off .b2-mute-slash{display:block;}
+
+/* HPE 品牌 logo：01/02/03 左上角 */
+.b2-logo{
+  position:absolute;
+  left:0.36rem;
+  top:0.3rem;
+  width:1.3rem;
+  height:0.371rem;
+  z-index:6;
+  pointer-events:none;
+  -webkit-user-select:none;
+  user-select:none;
+}

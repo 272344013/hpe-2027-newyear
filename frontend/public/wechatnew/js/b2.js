@@ -181,10 +181,11 @@
   B2.loadStatus = loadStatus;
 
   /* ------------------------------ 轻提示 ------------------------------ */
-  B2.toast = function (msg) {
+  B2.toast = function (msg, type) {
     var el = $('#b2Toast');
     if (!el) return;
     el.textContent = msg;
+    el.classList.toggle('is-warn', type === 'warn');
     el.classList.add('is-show');
     window.clearTimeout(B2.toast.timer);
     B2.toast.timer = window.setTimeout(function () {
@@ -961,8 +962,8 @@
       B2.sfx('ok');
       fillText();
       logging = false;
-      /* 登录后立即同步后端时间/状态与规则，再决定入口 */
-      loadStatus().then(function () {
+      /* 登录后立即同步后端时间/状态与红包状态，再决定入口（首页按钮直接按真实状态置灰） */
+      Promise.all([loadStatus(), loadRedpackStatus()]).then(function () {
         B2.toast('登录成功');
         /* 新登录/换微信：立即静默授权绑定 openid（微信内） */
         maybeWxAuth();
@@ -1146,6 +1147,18 @@
     return true;
   }
 
+  /* 点击领取类按钮前确保红包状态已就绪：未加载则先拉一次 status 再判断 */
+  var rpPending = false;
+  function withRedpackStatus(fn) {
+    if (redpackSt) { fn(); return; }
+    if (rpPending) return;
+    rpPending = true;
+    loadRedpackStatus().then(function () {
+      rpPending = false;
+      fn();
+    });
+  }
+
   /* 从后端同步红包状态：allocated=是否分配，received=是否领取，金额、阶段 */
   function loadRedpackStatus() {
     return api('/api/h5/redpacket/status').then(function (st) {
@@ -1212,7 +1225,7 @@
   /* 点 07 的「领取红包」：分配金额后自动发起转账，再弹金额层；层上「领取」= 拉起微信收款页 */
   function claimPacket() {
     if (claiming) return;                 /* 点按只发一次 */
-    if (claimExpired()) { B2.toast('红包超过24小时未领取，领取超时。'); return; }
+    if (claimExpired()) { B2.toast('红包超过24小时未领取，领取超时。', 'warn'); return; }
     if (redpackSt && redpackSt.has_played === false) {
       B2.toast('请先完成一场游戏后再领取红包');
       return;
@@ -1290,7 +1303,7 @@
     var dev = '';
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html?v=20261221d' + dev + '#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261221g' + dev + '#' + (page || 'B01');
     /* 开始挑战页/排行榜与首页共用 home 配乐：外层不暂停，由游戏页内通知何时接管 */
     frame.hidden = false;
   }
@@ -1360,20 +1373,24 @@
     rank: function () { openGame('C02'); },
     profile: function () { go('04'); },
     'claim-home': function () {
-      /* 已分配但超过 24 小时未领取：按钮置灰，点击提示领取超时 */
-      if (claimExpired()) { B2.toast('红包超过24小时未领取，领取超时。'); return; }
-      /* 未完成游戏 / 不在红包开放时间：按钮是灰的，点了弹「排名与奖励」规则，知道了回首页 */
-      if (claimBlocked()) { rulesFrom = '03'; go('10B'); return; }
-      if (claimSoldOut()) { B2.toast('红包已领完'); return; }
-      go('07');
+      withRedpackStatus(function () {
+        /* 已分配但超过 24 小时未领取：按钮置灰，点击提示领取超时 */
+        if (claimExpired()) { B2.toast('红包超过24小时未领取，领取超时。', 'warn'); return; }
+        /* 未完成游戏 / 不在红包开放时间：按钮是灰的，点了弹「排名与奖励」规则，知道了回首页 */
+        if (claimBlocked()) { rulesFrom = '03'; go('10B'); return; }
+        if (claimSoldOut()) { B2.toast('红包已领完'); return; }
+        go('07');
+      });
     },
     'claimed-home': function () { go('08'); },
     claim: function () {
-      if (claimExpired()) { B2.toast('红包超过24小时未领取，领取超时。'); return; }
-      /* 不满足领取条件：弹「排名与奖励」规则，知道了回红包页 */
-      if (claimBlocked()) { rulesFrom = current === '07' ? '07' : '03'; go('10B'); return; }
-      if (claimSoldOut()) { B2.toast('红包已领完'); return; }
-      claimPacket();
+      withRedpackStatus(function () {
+        if (claimExpired()) { B2.toast('红包超过24小时未领取，领取超时。', 'warn'); return; }
+        /* 不满足领取条件：弹「排名与奖励」规则，知道了回红包页 */
+        if (claimBlocked()) { rulesFrom = current === '07' ? '07' : '03'; go('10B'); return; }
+        if (claimSoldOut()) { B2.toast('红包已领完'); return; }
+        claimPacket();
+      });
     },
     receive: receivePacket,
     'claimed-tip': function () { },
