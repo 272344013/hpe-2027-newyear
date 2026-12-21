@@ -77,7 +77,7 @@ def _call_mch_api(url: str, params: dict, api: str = "") -> dict:
         with tempfile.TemporaryDirectory() as tmpdir:
             cert_pem, key_pem = _p12_to_pem_files(s.REDPACK_CERT_P12, s.REDPACK_MCH_ID, tmpdir)
             resp = requests.post(url, data=_to_xml(params).encode("utf-8"),
-                                 cert=(cert_pem, key_pem), timeout=30)
+                                 cert=(cert_pem, key_pem), timeout=10)
         if resp.status_code != 200:
             raise ValueError(f"微信接口 HTTP {resp.status_code}")
         data = _parse_xml(resp.text)

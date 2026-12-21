@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from .config import settings
 from .database import Base, SessionLocal, engine, ensure_schema, seed_redpack_tiers
@@ -14,6 +15,9 @@ from .routers import (
 )
 from .security import hash_password
 from .services.redpack_stock import recalibrate_tiers
+
+# 多 worker 启动初始化用的 Postgres advisory lock key（任意固定整数即可）
+_INIT_LOCK_KEY = 20270115
 
 
 def _seed() -> None:
@@ -31,16 +35,29 @@ def _seed() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(engine)
-    ensure_schema()
-    seed_redpack_tiers()
-    _seed()
-    # 启动时按现有红包记录校准档位库存，修正历史上按金额匹配失败/改档位遗留的脏计数
-    db = SessionLocal()
+    # 多 worker 同时启动：用 Postgres 会话级 advisory lock 让建表/迁移/种子数据串行执行，
+    # 避免并发 DDL（ADD COLUMN IF NOT EXISTS / CREATE INDEX）互相冲突或重复插入种子数据
+    lock_conn = engine.connect()
     try:
-        recalibrate_tiers(db)
+        lock_conn.execute(text("SELECT pg_advisory_lock(:k)"), {"k": _INIT_LOCK_KEY})
+        lock_conn.commit()
+        Base.metadata.create_all(engine)
+        ensure_schema()
+        seed_redpack_tiers()
+        _seed()
+        # 启动时按现有红包记录校准档位库存，修正历史上按金额匹配失败/改档位遗留的脏计数
+        db = SessionLocal()
+        try:
+            recalibrate_tiers(db)
+        finally:
+            db.close()
     finally:
-        db.close()
+        try:
+            lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _INIT_LOCK_KEY})
+            lock_conn.commit()
+        except Exception:  # noqa: BLE001
+            pass
+        lock_conn.close()
     yield
 
 

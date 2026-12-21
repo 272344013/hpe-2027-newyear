@@ -265,6 +265,8 @@
   var bufCache = {}, bufLoading = {};
   var curTrack = null, curSrc = null, curGain = null;
   var wantTrack = null, unlocked = false, held = false;
+  var restorePending = false;   /* 从后台/浮窗回来：等待重建当前曲目 */
+  var hiddenSuspended = false;  /* 页面隐藏时挂起过 AudioContext */
   var lastAt = {}, sfxWaiting = 0, playCount = {}, muted = readMuted();
 
   function readMuted() {
@@ -390,6 +392,7 @@
   function setBusHold(on) {
     held = !!on;
     ramp(bgmBus, held ? 0 : AUDIO.bgmGain, AUDIO.holdFade);
+    if (!held) tryRestore();          /* 暂停层/规则页收起后补播（若回来时被 held 挂起） */
   }
 
   function emitSfx(name) {
@@ -482,10 +485,39 @@
     playTrack(track);
   }
 
+  /* 从后台/浮窗回来：iOS 微信会挂起 AudioContext，回来时无手势 resume 被拒；
+     playTrack 对同曲目会短路、旧源可能已静音，恢复后强制停旧源重建当前曲目 */
+  function tryRestore() {
+    if (!restorePending || !actx) return;
+    if (actx.state !== 'running') return;
+    if (muted) { restorePending = false; return; }
+    if (held) return;
+    restorePending = false;
+    var name = curTrack || wantTrack;
+    if (!name) return;
+    if (curTrack) stopSource(0.02);
+    wantTrack = null;
+    playTrack(name);
+  }
+
+  function resumeAudio() {
+    if (!actx || muted) return;
+    restorePending = true;
+    if (actx.state !== 'running') {
+      try {
+        var p = actx.resume ? actx.resume() : null;
+        if (p && p.then) p.then(tryRestore, function () { /* 等下一次手势 */ });
+        else tryRestore();
+      } catch (e) { /* 等下一次手势 */ }
+    }
+    tryRestore();
+    window.setTimeout(tryRestore, 250);
+  }
+
   var audio = {
     track: syncAudio,
     hold: function () { setBusHold(true); },
-    release: function () { setBusHold(false); },
+    release: function () { setBusHold(false); },   /* 内部已 tryRestore */
     stop: function (sec) { wantTrack = null; if (curSrc) stopSource(sec || AUDIO.fade); },
     sfx: sfx,
     muted: function () { return muted; },
@@ -517,20 +549,33 @@
         game.paused = true;
         go('B03');
       }
-      if (actx) { try { actx.suspend(); } catch (e) { /* ignore */ } }
+      if (actx) { hiddenSuspended = true; try { actx.suspend(); } catch (e) { /* ignore */ } }
       return;
     }
     syncMute();                                  /* 回前台尊重静音状态 */
-    if (actx) { try { actx.resume(); } catch (e) { /* ignore */ } }
+    if (hiddenSuspended) { hiddenSuspended = false; if (!muted) resumeAudio(); }
   });
 
+  /* 首次手势解锁；之后常驻：iOS 浮窗/切后台回来无手势 resume 被拒，任意一次触摸补 resume 并重建当前曲目 */
   function firstGesture() {
-    document.removeEventListener('pointerdown', firstGesture, true);
-    document.removeEventListener('touchstart', firstGesture, true);
-    unlock();
-    if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
-    /* 解锁后预载局内音频，避免开局 / 结算时才现下载 */
-    window.setTimeout(preload, 60);
+    if (!unlocked) {
+      unlock();
+      if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
+      /* 解锁后预载局内音频，避免开局 / 结算时才现下载 */
+      window.setTimeout(preload, 60);
+      return;
+    }
+    if (actx && actx.state !== 'running' && !muted) {
+      restorePending = true;
+      try {
+        var p = actx.resume ? actx.resume() : null;
+        if (p && p.then) p.then(tryRestore, function () { /* ignore */ });
+      } catch (e) { /* ignore */ }
+      tryRestore();
+      window.setTimeout(tryRestore, 120);
+    } else {
+      tryRestore();
+    }
   }
 
   /* 首次手势只预载局内高频小音效；bgm 与其余音效改为按需加载（playTrack/emitSfx 内 loadBuf），
@@ -1769,6 +1814,11 @@
       if (e.origin !== location.origin) return;
       var d = e.data;
       if (!d) return;
+      if (d.type === 'hpe2027:resume') {
+        /* 外层从后台/浮窗回到页面：同步恢复局内音频（同文档可能收不到 visibilitychange） */
+        if (actx && !muted) resumeAudio();
+        return;
+      }
       if (d.type === 'hpe2027:rules-back') {
         /* 外层活动规则页关闭，恢复游戏配乐，局面保持 */
         audio.release();

@@ -1,9 +1,19 @@
+import os
+
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from .config import settings
 
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True, pool_size=10, max_overflow=20)
+# 多 worker 时每个进程各自一个连接池：pool_size + max_overflow 要控制总量，
+# 4 worker × (5+10) = 60 < Postgres 默认 max_connections(100)。可用环境变量覆盖。
+_POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", "5"))
+_MAX_OVERFLOW = int(os.environ.get("DB_MAX_OVERFLOW", "10"))
+
+engine = create_engine(
+    settings.DATABASE_URL, pool_pre_ping=True,
+    pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW,
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

@@ -126,7 +126,7 @@ def create_transfer(openid: str, amount_fen: int, user_id: int | None = None) ->
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },
-            timeout=30,
+            timeout=10,  # 原来 30s：单请求最坏阻塞线程 30s，收紧到 10s
         )
     except FileNotFoundError:
         err = "商户证书不存在（cert 目录缺 apiclient_key.pem / apiclient_cert.pem）"
@@ -175,7 +175,7 @@ def query_transfer(out_bill_no: str, user_id: int | None = None) -> tuple[str, s
                 "Authorization": _authorization("GET", path, ""),
                 "Accept": "application/json",
             },
-            timeout=30,
+            timeout=10,  # 原来 30s；H5 轮询查单已节流，单次超时收紧
         )
     except FileNotFoundError:
         err = "商户证书不存在"

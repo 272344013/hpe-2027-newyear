@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import GameScore, H5User
+from ..services import leaderboard as board
 from ..services.activity_time import game_counted, status_dict
 
 router = APIRouter(prefix="/api/h5/game", tags=["h5-game"])
@@ -60,6 +61,7 @@ def submit_score(
         rec.counted = counted
         db.add(rec)
     db.commit()
+    board.invalidate()  # 新成绩立即反映到本进程的排行榜缓存
     return {"ok": True, "counted": counted}
 
 
@@ -69,44 +71,34 @@ def leaderboard(
     user: H5User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    # 有效积分：计榜 + 有分数（0 分局不进榜）
-    valid = (GameScore.counted.is_(True)) & (GameScore.score > 0)
-    best = (
-        db.query(GameScore.user_id, func.max(GameScore.score).label("best"))
-        .filter(valid)
-        .group_by(GameScore.user_id)
-        .subquery()
-    )
-    # 首次达到该最佳分的时间：同分时先达到者在前
-    reach = (
-        db.query(GameScore.user_id, func.min(GameScore.first_reached_at).label("reached_at"))
-        .join(best, (GameScore.user_id == best.c.user_id) & (GameScore.score == best.c.best))
-        .filter(valid)
-        .group_by(GameScore.user_id)
-        .subquery()
-    )
-    rows = (
-        db.query(H5User, best.c.best)
-        .join(best, best.c.user_id == H5User.id)
-        .outerjoin(reach, reach.c.user_id == H5User.id)
-        .order_by(best.c.best.desc(), reach.c.reached_at.asc(), H5User.id.asc())
-        .all()  # 放开条数：榜单可向下浏览所有有成绩者
-    )
+    # 榜单列表取进程缓存快照（聚合查询较重，3 秒内复用）
+    rows = board.get_board(db)
+    # 我的最佳分单独查（走索引，很快），刚提交的成绩立刻反映在「我的成绩」
     my_best = (
         db.query(func.max(GameScore.score))
-        .filter(GameScore.user_id == user.id, valid)
+        .filter(GameScore.user_id == user.id, GameScore.counted.is_(True), GameScore.score > 0)
         .scalar()
     ) or 0
-    # 我的当前排名：历史最高分比我高的人数 + 1（没打过分为 None）
+    # 我的当前排名：快照里有我且分数一致就用榜单位置；否则（刚出新分、快照未刷新）实时数一次比我高的人数 + 1
     my_rank = None
     if my_best > 0:
-        better = db.query(func.count()).select_from(best).where(best.c.best > my_best).scalar()
-        my_rank = int(better) + 1
+        idx = next((i for i, r in enumerate(rows) if r[0] == user.id and r[3] == my_best), None)
+        if idx is not None:
+            my_rank = idx + 1
+        else:
+            best = (
+                db.query(GameScore.user_id, func.max(GameScore.score).label("best"))
+                .filter(GameScore.counted.is_(True), GameScore.score > 0)
+                .group_by(GameScore.user_id)
+                .subquery()
+            )
+            better = db.query(func.count()).select_from(best).where(best.c.best > my_best).scalar()
+            my_rank = int(better or 0) + 1
     return {
         "my_best": int(my_best),
         "my_rank": my_rank,
         "list": [
-            {"rank": i + 1, "nickname": u.nickname or u.name, "best": int(b)}
-            for i, (u, b) in enumerate(rows)
+            {"rank": i + 1, "nickname": r[1] or r[2], "best": r[3]}
+            for i, r in enumerate(rows)
         ],
     }

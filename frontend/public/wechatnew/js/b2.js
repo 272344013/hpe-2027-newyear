@@ -226,6 +226,8 @@
   var lastAt = {}, playCount = {}, muted = read(KEY_MUTED, false) === true;
   var gameOpen = false;        /* 游戏 iframe 打开期间 */
   var outerSuppressed = false;  /* 游戏内局内/结算配乐接管期间：外层 home 配乐暂停 */
+  var restorePending = false;   /* 从后台/浮窗回来：等待重建当前曲目 */
+  var hiddenSuspended = false;  /* 页面隐藏时挂起过 AudioContext */
 
   function paintMute() {
     var el = document.getElementById('b2Mute');
@@ -361,6 +363,44 @@
     });
   }
 
+  /* 从后台/浮窗回来：iOS 微信会把 AudioContext 挂起（suspended / interrupted），
+     回到页面时无手势 resume 会被拒；且同曲目 playTrack 会短路、旧声源可能已静音，
+     所以恢复后强制停掉旧源并重建当前曲目（从上次偏移续播） */
+  function tryRestore() {
+    if (!restorePending || !actx) return;
+    if (actx.state !== 'running') return;          /* 还没恢复：等下一次手势再试 */
+    if (muted) { restorePending = false; return; }
+    if (outerSuppressed) return;                   /* 游戏接管中：保留标记，等 hold(false) */
+    restorePending = false;
+    var name = curTrack || wantTrack;
+    if (!name) return;
+    if (curTrack) stopCurrent();                   /* 记录当前偏移并停掉旧源 */
+    wantTrack = null;
+    playTrack(name);
+  }
+
+  function resumeAudio() {
+    if (!actx || muted) return;
+    restorePending = true;
+    if (actx.state !== 'running') {
+      try {
+        var p = actx.resume ? actx.resume() : null;
+        if (p && p.then) p.then(tryRestore, function () { /* 等下一次手势 */ });
+        else tryRestore();
+      } catch (e) { /* 等下一次手势 */ }
+    }
+    tryRestore();
+    window.setTimeout(tryRestore, 250);
+  }
+
+  /* 通知内嵌游戏页同步恢复自己的音频（同源） */
+  function notifyFrameResume() {
+    var ifr = document.getElementById('b2GameIframe');
+    try {
+      if (ifr && ifr.contentWindow) ifr.contentWindow.postMessage({ type: 'hpe2027:resume' }, window.location.origin);
+    } catch (e) { /* ignore */ }
+  }
+
   B2.audio = {
     /* 状态切换时调用；游戏打开期间只记录目标曲目，不播放 */
     track: function (state) {
@@ -379,9 +419,7 @@
         return;
       }
       if (muted) return;
-      if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
-      if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
-      else if (curTrack) playTrack(curTrack);
+      resumeAudio();
     },
     /* 软 duck：金额揭晓等庆祝音期间压低配乐 */
     duck: function (sec) {
@@ -460,16 +498,21 @@
     });
   };
 
-  /* 首次手势解锁 + 切后台/回前台 */
+  /* 首次手势解锁 + 切后台/回前台 + 浮窗回来后的手势兜底（监听常驻） */
   function bindAudio() {
     var kick = function () {
-      unlock();
-      if (document.removeEventListener) {
-        document.removeEventListener('touchstart', kick, true);
-        document.removeEventListener('touchend', kick, true);
-        document.removeEventListener('mousedown', kick, true);
-        document.removeEventListener('click', kick, true);
-        document.removeEventListener('keydown', kick, true);
+      if (!actx) { unlock(); return; }
+      /* iOS 浮窗/切后台回来无手势 resume 被拒：任意一次触摸/点击补 resume 并重建当前曲目 */
+      if (!muted && actx.state !== 'running') {
+        restorePending = true;
+        try {
+          var p = actx.resume ? actx.resume() : null;
+          if (p && p.then) p.then(tryRestore, function () { /* ignore */ });
+        } catch (e) { /* ignore */ }
+        tryRestore();
+        window.setTimeout(tryRestore, 120);
+      } else {
+        tryRestore();
       }
     };
     if (document.addEventListener) {
@@ -479,14 +522,33 @@
       document.addEventListener('click', kick, true);
       document.addEventListener('keydown', kick, true);
       document.addEventListener('visibilitychange', function () {
-        if (!actx) return;
+        if (!actx) { notifyFrameResume(); return; }
         if (document.hidden) {
+          hiddenSuspended = true;
           if (actx.suspend) actx.suspend();
-        } else if (!muted) {
-          if (actx.resume) actx.resume();
-          if (curTrack && actx.state !== 'running') playTrack(curTrack);
+          return;
         }
+        if (hiddenSuspended) { hiddenSuspended = false; if (!muted) resumeAudio(); }
+        notifyFrameResume();
       });
+      window.addEventListener('pageshow', function () {
+        if (!document.hidden && actx && !muted) resumeAudio();
+      });
+      window.addEventListener('focus', function () {
+        if (!document.hidden && actx && actx.state !== 'running' && !muted) resumeAudio();
+      });
+      /* 部分 iOS 微信版本从浮窗返回不触发 visibilitychange，用微信桥页面状态事件兜底 */
+      var bindWxState = function () {
+        try {
+          if (!window.WeixinJSBridge || !window.WeixinJSBridge.on) return false;
+          window.WeixinJSBridge.on('onPageStateChange', function (res) {
+            var active = !!(res && (res.active === true || (res.res && res.res.active === true)));
+            if (active && actx && !muted && actx.state !== 'running' && !document.hidden) resumeAudio();
+          });
+          return true;
+        } catch (e) { return false; }
+      };
+      if (!bindWxState()) document.addEventListener('WeixinJSBridgeReady', function () { bindWxState(); }, false);
     }
   }
 
@@ -1303,7 +1365,7 @@
     var dev = '';
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html?v=20261221g' + dev + '#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261221h' + dev + '#' + (page || 'B01');
     /* 开始挑战页/排行榜与首页共用 home 配乐：外层不暂停，由游戏页内通知何时接管 */
     frame.hidden = false;
   }
