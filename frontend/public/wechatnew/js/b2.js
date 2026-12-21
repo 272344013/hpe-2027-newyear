@@ -228,6 +228,7 @@
   var outerSuppressed = false;  /* 游戏内局内/结算配乐接管期间：外层 home 配乐暂停 */
   var restorePending = false;   /* 从后台/浮窗回来：等待重建当前曲目 */
   var hiddenSuspended = false;  /* 页面隐藏时挂起过 AudioContext */
+  var needGestureRebuild = false; /* 页面隐藏过：回来后的第一次手势强制重建 AudioContext（iOS 上下文可能已挂死） */
 
   function paintMute() {
     var el = document.getElementById('b2Mute');
@@ -393,13 +394,42 @@
     window.setTimeout(tryRestore, 250);
   }
 
-  /* 通知内嵌游戏页同步恢复自己的音频（同源） */
-  function notifyFrameResume() {
+  /* iOS 微信浮窗/后台后 AudioContext 可能整个挂死（state 有时仍报 running 但无输出），
+     resume 或只重建声源都救不回来：丢弃旧上下文、新建 AudioContext、清缓冲重新解码并续上当前曲目。
+     iOS 要求在手势内创建/恢复音频，所以只在用户触摸/点击时调用 */
+  function rebuildAudio() {
+    needGestureRebuild = false;
+    if (!actx || muted || outerSuppressed) return;
+    var name = curTrack || wantTrack;
+    var old = actx;
+    actx = null; master = null; bgmBus = null; sfxBus = null;
+    curSrc = null; curTrack = null; curOffset = 0; curStartAt = 0;
+    restorePending = false;
+    bufCache = {}; bufLoading = {};            /* 音频缓冲绑定上下文，清空重新解码 */
+    try { if (old && old.close) old.close(); } catch (e) { /* ignore */ }
+    if (!name) return;
+    wantTrack = name;
+    if (!ensureCtx()) { wantTrack = name; return; }
+    unlocked = true;
+    restorePending = true;
+    if (actx.state !== 'running' && actx.resume) {
+      try {
+        var p = actx.resume();
+        if (p && p.then) p.then(function () { restorePending = true; tryRestore(); }, function () { /* ignore */ });
+      } catch (e) { /* ignore */ }
+    }
+    tryRestore();
+    window.setTimeout(tryRestore, 200);
+  }
+
+  /* 通知内嵌游戏页同步页面状态（同源） */
+  function notifyFrame(type) {
     var ifr = document.getElementById('b2GameIframe');
     try {
-      if (ifr && ifr.contentWindow) ifr.contentWindow.postMessage({ type: 'hpe2027:resume' }, window.location.origin);
+      if (ifr && ifr.contentWindow) ifr.contentWindow.postMessage({ type: type || 'hpe2027:resume' }, window.location.origin);
     } catch (e) { /* ignore */ }
   }
+  function notifyFrameResume() { notifyFrame('hpe2027:resume'); }
 
   B2.audio = {
     /* 状态切换时调用；游戏打开期间只记录目标曲目，不播放 */
@@ -437,6 +467,8 @@
       paintMute();
       if (muted) {
         if (curTrack) { wantTrack = curTrack; stopCurrent(); }
+      } else if (needGestureRebuild && !outerSuppressed) {
+        rebuildAudio();   /* 浮窗/后台回来后的首次交互：直接重建上下文 */
       } else {
         if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
         if (outerSuppressed) return;
@@ -456,9 +488,13 @@
       if (muted) {
         if (curTrack) { wantTrack = curTrack; stopCurrent(); }
       } else if (!outerSuppressed) {
-        if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
-        if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
-        else if (curTrack) playTrack(curTrack);
+        if (needGestureRebuild) {
+          rebuildAudio();
+        } else {
+          if (actx && actx.state === 'suspended' && !document.hidden && actx.resume) actx.resume();
+          if (wantTrack) { var t = wantTrack; wantTrack = null; playTrack(t); }
+          else if (curTrack) playTrack(curTrack);
+        }
       }
     },
     /* 调试/自检用 */
@@ -502,7 +538,8 @@
   function bindAudio() {
     var kick = function () {
       if (!actx) { unlock(); return; }
-      /* iOS 浮窗/切后台回来无手势 resume 被拒：任意一次触摸/点击补 resume 并重建当前曲目 */
+      /* 浮窗/切后台回来后第一次触摸/点击：直接重建 AudioContext 再续播（最稳的兜底） */
+      if (needGestureRebuild && !muted && !document.hidden) { rebuildAudio(); return; }
       if (!muted && actx.state !== 'running') {
         restorePending = true;
         try {
@@ -522,16 +559,18 @@
       document.addEventListener('click', kick, true);
       document.addEventListener('keydown', kick, true);
       document.addEventListener('visibilitychange', function () {
-        if (!actx) { notifyFrameResume(); return; }
         if (document.hidden) {
           hiddenSuspended = true;
-          if (actx.suspend) actx.suspend();
+          needGestureRebuild = true;
+          if (actx && actx.suspend) actx.suspend();
+          notifyFrame('hpe2027:hidden');
           return;
         }
-        if (hiddenSuspended) { hiddenSuspended = false; if (!muted) resumeAudio(); }
+        if (actx && hiddenSuspended) { hiddenSuspended = false; if (!muted) resumeAudio(); }
         notifyFrameResume();
       });
-      window.addEventListener('pageshow', function () {
+      window.addEventListener('pageshow', function (e) {
+        if (e && e.persisted) needGestureRebuild = true;
         if (!document.hidden && actx && !muted) resumeAudio();
       });
       window.addEventListener('focus', function () {
@@ -543,7 +582,10 @@
           if (!window.WeixinJSBridge || !window.WeixinJSBridge.on) return false;
           window.WeixinJSBridge.on('onPageStateChange', function (res) {
             var active = !!(res && (res.active === true || (res.res && res.res.active === true)));
-            if (active && actx && !muted && actx.state !== 'running' && !document.hidden) resumeAudio();
+            if (active && actx && !muted && !document.hidden) {
+              needGestureRebuild = true;                 /* 兜底：回来后的第一次手势仍会重建上下文 */
+              if (actx.state !== 'running') resumeAudio();
+            }
           });
           return true;
         } catch (e) { return false; }
@@ -1365,7 +1407,7 @@
     var dev = '';
     try { dev = new URLSearchParams(window.location.search).get('dev') === '1' ? '&dev=1' : ''; } catch (e) {}
     /* 游戏页与本页面同源，自己从 localStorage 读 token 并以内嵌模式接真后端 */
-    iframe.src = 'game.html?v=20261221h' + dev + '#' + (page || 'B01');
+    iframe.src = 'game.html?v=20261221i' + dev + '#' + (page || 'B01');
     /* 开始挑战页/排行榜与首页共用 home 配乐：外层不暂停，由游戏页内通知何时接管 */
     frame.hidden = false;
   }

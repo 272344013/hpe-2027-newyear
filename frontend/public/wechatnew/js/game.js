@@ -267,6 +267,7 @@
   var wantTrack = null, unlocked = false, held = false;
   var restorePending = false;   /* 从后台/浮窗回来：等待重建当前曲目 */
   var hiddenSuspended = false;  /* 页面隐藏时挂起过 AudioContext */
+  var needGestureRebuild = false; /* 页面隐藏过：回来后的第一次手势强制重建 AudioContext */
   var lastAt = {}, sfxWaiting = 0, playCount = {}, muted = readMuted();
 
   function readMuted() {
@@ -452,6 +453,7 @@
     el.addEventListener('click', function () {
       muted = !muted;
       try { localStorage.setItem(STORAGE_MUTED, JSON.stringify(muted)); } catch (e) { /* ignore */ }
+      if (!muted && needGestureRebuild) { rebuildAudio(); paintMute(); return; }
       applyMute();
       paintMute();
     });
@@ -514,6 +516,34 @@
     window.setTimeout(tryRestore, 250);
   }
 
+  /* 浮窗/切后台后 iOS AudioContext 可能整体挂死（state 仍报 running 但无输出），
+     只 resume 或重建声源无效：丢弃旧上下文，新建后重新解码并续上当前曲目（须在手势内调用） */
+  function rebuildAudio() {
+    needGestureRebuild = false;
+    if (!actx || muted) return;
+    var name = curTrack || wantTrack;
+    if (EMBEDDED && name === 'home') name = null;   /* 内嵌时 home 配乐由外层负责 */
+    var old = actx;
+    actx = null; master = null; bgmBus = null; sfxBus = null;
+    curSrc = null; curGain = null; curTrack = null;
+    restorePending = false;
+    bufCache = {}; bufLoading = {};
+    try { if (old && old.close) old.close(); } catch (e) { /* ignore */ }
+    if (!name) return;
+    unlocked = true;
+    wantTrack = name;
+    if (!ensureCtx()) { wantTrack = name; return; }
+    restorePending = true;
+    if (actx.state !== 'running' && actx.resume) {
+      try {
+        var p = actx.resume();
+        if (p && p.then) p.then(function () { restorePending = true; tryRestore(); }, function () { /* ignore */ });
+      } catch (e) { /* ignore */ }
+    }
+    tryRestore();
+    window.setTimeout(tryRestore, 200);
+  }
+
   var audio = {
     track: syncAudio,
     hold: function () { setBusHold(true); },
@@ -549,6 +579,7 @@
         game.paused = true;
         go('B03');
       }
+      needGestureRebuild = true;
       if (actx) { hiddenSuspended = true; try { actx.suspend(); } catch (e) { /* ignore */ } }
       return;
     }
@@ -565,6 +596,8 @@
       window.setTimeout(preload, 60);
       return;
     }
+    /* 浮窗/切后台回来后第一次触摸/点击：直接重建 AudioContext 再续播 */
+    if (needGestureRebuild && actx && !muted && !document.hidden) { rebuildAudio(); return; }
     if (actx && actx.state !== 'running' && !muted) {
       restorePending = true;
       try {
@@ -1814,6 +1847,11 @@
       if (e.origin !== location.origin) return;
       var d = e.data;
       if (!d) return;
+      if (d.type === 'hpe2027:hidden') {
+        needGestureRebuild = true;
+        if (actx) { hiddenSuspended = true; try { actx.suspend(); } catch (e) { /* ignore */ } }
+        return;
+      }
       if (d.type === 'hpe2027:resume') {
         /* 外层从后台/浮窗回到页面：同步恢复局内音频（同文档可能收不到 visibilitychange） */
         if (actx && !muted) resumeAudio();
