@@ -49,15 +49,6 @@
       var label = $('.b2-label', btn);
       if (label) label.textContent = soldOut ? '红包已领完' : '领取红包';
     }
-    /* 金额弹层「领取」按钮：已到账后变灰显示「已领取」，不再可点 */
-    var rbtn = $('.b2-btn[data-act="receive"]');
-    if (rbtn) {
-      var rimg = $('img', rbtn);
-      if (rimg) rimg.style.filter = received ? 'grayscale(1)' : '';
-      if (received) rbtn.classList.add('is-gray'); else rbtn.classList.remove('is-gray');
-      var rlabel = $('.b2-label', rbtn);
-      if (rlabel) rlabel.textContent = received ? '已领取' : '领取';
-    }
   }
 
   function loadRedpackStatus(force) {
@@ -85,18 +76,6 @@
     loadRedpackStatus().then(function () { rpPending = false; fn(); });
   }
 
-  function openAmountSheet() {
-    var sheet = document.getElementById('b2SheetAmount');
-    if (sheet) sheet.classList.add('is-open');
-    $('.b2-app').classList.add('b2-is-locked');
-    HPE.sfx('reveal');
-  }
-  function closeAmountSheet() {
-    var sheet = document.getElementById('b2SheetAmount');
-    if (sheet) sheet.classList.remove('is-open');
-    $('.b2-app').classList.remove('b2-is-locked');
-  }
-
   /* 拉起微信收款页后轮询：用户点了「开」钱到账(received=true)才停，最多约 40 秒 */
   function pollReceived() {
     if (receivedPollTimer) window.clearInterval(receivedPollTimer);
@@ -117,7 +96,7 @@
     }, 3000);
   }
 
-  /* 点「领取红包」：分配金额后自动发起转账，再弹金额层；层上「领取」= 拉起微信收款页 */
+  /* 点「领取红包」：分配金额 → 发起转账 → 直接拉起微信收款确认页（不再经过金额弹层） */
   function claimPacket() {
     if (claiming) return;
     if (claimExpired()) { HPE.toast('红包超过24小时未领取，领取超时。', 'warn'); return; }
@@ -143,7 +122,7 @@
           allocated: true, received: !!st2.received, at: Date.now(), seen: false
         });
         paintWhen();
-        openAmountSheet();
+        launchTransfer(st2);
       });
     }).catch(function (e) {
       claiming = false;
@@ -159,15 +138,15 @@
     });
   }
 
-  /* 弹层「领取」按钮：转账已在分配时自动发起，这里只负责拉起微信收款确认页 */
-  function receivePacket() {
+  /* 拉起微信收款确认页（转账已在分配/领取接口里发起） */
+  function launchTransfer(stArg) {
     if (receiving) return;
-    if (HPE.received()) { HPE.replace('redpacket-result.html'); return; }
-    var st = redpackSt || {};
+    var st = stArg || redpackSt || {};
+    if (HPE.received() || st.received) { HPE.replace('redpacket-result.html'); return; }
     if (st.mode === 'mock') { HPE.replace('redpacket-result.html'); return; }
     if (!st.package_info) {
       loadRedpackStatus().then(function (s) {
-        if (s && s.package_info) receivePacket();
+        if (s && s.package_info) launchTransfer(s);
         else HPE.replace('redpacket-result.html');
       });
       return;
@@ -218,10 +197,8 @@
         });
       },
       'claimed-home': function () { HPE.go('redpacket-result.html'); },
-      rule: function () { HPE.go('rules.html', { tab: 2, from: 'redpacket' }); },
-      receive: receivePacket,
-      'amount-close': function () { closeAmountSheet(); HPE.go('redpacket.html'); }
-    }, { home: 'close', claim: '', rule: '', 'amount-close': 'close', receive: '' });
+      rule: function () { HPE.go('rules.html', { tab: 2, from: 'redpacket' }); }
+    }, { home: 'close', claim: '', rule: '' });
     checkClaimParam();
   }
   /* 授权兜底回来：自动继续领取 */
