@@ -20,9 +20,10 @@
     return !!(redpackSt && redpackSt.claim_expired);
   }
 
+  var ROOT = document.querySelector('.spa-page[data-spa-page="home"]');
   function paintWhen() {
     var received = HPE.received();
-    HPE.$$('[data-when]').forEach(function (el) {
+    HPE.$$('[data-when]', ROOT).forEach(function (el) {
       var key = el.getAttribute('data-when');
       var show;
       if (key === 'claimed' || key === 'claimed-result') show = received;
@@ -95,16 +96,19 @@
     loadRedpackStatus().then(function () { rpPending = false; fn(); });
   }
 
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     HPE.initAudio('home');
     HPE.setupDevLogout();
     HPE.fillNick();
+    redpackSt = null; rpPending = false;
     paintEnded();
     paintWhen();
-
     HPE.loadStatus().then(function () { paintEnded(); paintWhen(); });
     loadRedpackStatus();
+    if (bound) return;
+    bound = true;
 
     HPE.bindActions({
       challenge: function () {
@@ -127,6 +131,5 @@
     }, { challenge: '', 'claim-home': '', 'rules-a': '' });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('home', { enter: boot });
 })();

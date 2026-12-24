@@ -4,7 +4,7 @@
   'use strict';
 
   var HPE = window.HPE = window.HPE || {};
-  var V = '20261223p';
+  var V = '20261224b';
 
   var KEY_USER = 'hpe2027.b2.user';
   var KEY_ADDR = 'hpe2027.b2.addr';
@@ -86,8 +86,26 @@
     return isNaN(n) ? '0.00' : n.toFixed(2);
   };
 
-  /* 页面跳转：自动带上 ?dev=1 */
-  HPE.url = function (file, params) {
+  /* ------------------------ 单文档 SPA 路由 ------------------------
+     所有页面都在 index.html 里，切页只显隐 .spa-page，文档不刷新，
+     背景音乐所在的 AudioContext 因此可以跨页一直续播。 */
+  var ROUTES = {
+    loading: 'index.html', login: 'login.html', home: 'home.html', address: 'address.html',
+    rules: 'rules.html', redpacket: 'redpacket.html', 'redpacket-result': 'redpacket-result.html',
+    game: 'game.html', play: 'play.html', rank: 'rank.html', result: 'result.html', share: 'share.html'
+  };
+  var STYLE_ROUTES = { game: 1, play: 1, rank: 1, result: 1, share: 1 };
+  var pages = HPE.pages = {};
+  var route = null, routeParams = {}, started = false;
+
+  function fileToRoute(file) {
+    if (!file) return null;
+    var f = String(file).split('?')[0].split('#')[0];
+    f = f.replace(/^.*\//, '').replace(/\.html?$/, '');
+    if (f === 'index') return 'loading';
+    return ROUTES[f] ? f : null;
+  }
+  function qsOf(params) {
     var qs = [];
     if (isDev()) qs.push('dev=1');
     if (params) {
@@ -97,15 +115,95 @@
         }
       }
     }
-    return file + '?v=' + V + (qs.length ? '&' + qs.join('&') : '');
+    return qs.length ? qs.join('&') : '';
+  }
+  HPE.url = function (file, params) {
+    var q = qsOf(params);
+    return file + '?v=' + V + (q ? '&' + q : '');
   };
-  HPE.go = function (file, params) {
-    /* 用 replace 不新增历史记录：iOS 微信底部前进/后退条只在历史栈有可后退记录时出现 */
-    window.location.replace(HPE.url(file, params));
+  HPE.route = function () { return route; };
+  HPE.page = function (name, def) { pages[name] = def || {}; };
+  HPE.pageParams = function () { return routeParams; };
+
+  function applyShell(name) {
+    var html = document.documentElement, body = document.body;
+    $$('.spa-page').forEach(function (el) {
+      if (el.getAttribute('data-spa-page') === name) el.removeAttribute('hidden');
+      else el.setAttribute('hidden', 'hidden');
+    });
+    var isB2 = !STYLE_ROUTES[name];
+    html.style.fontSize = '';
+    if (isB2) { html.classList.add('b2-html'); body.className = 'b2-body b2-app'; }
+    else { html.classList.remove('b2-html'); body.className = ''; }
+    body.setAttribute('data-page', name);
+    var pg = document.querySelector('.spa-page[data-spa-page="' + name + '"]');
+    if (pg) {
+      $$('.b2-scroll', pg).forEach(function (s) { s.scrollTop = 0; });
+    }
+  }
+  function navigate(file, params, force) {
+    var name = fileToRoute(file);
+    if (!name) return;
+    params = params || {};
+    if (route === name && !force) {
+      routeParams = params;
+      var pg0 = pages[name];
+      if (pg0 && typeof pg0.enter === 'function') {
+        try { pg0.enter(params); } catch (e) { console.error('page enter error', name, e); }
+      }
+      return;
+    }
+    var prev = route;
+    if (prev && pages[prev] && typeof pages[prev].leave === 'function') {
+      try { pages[prev].leave(); } catch (e) { console.error('page leave error', prev, e); }
+    }
+    route = name;
+    routeParams = params;
+    var hash = '#/' + name;
+    var q = qsOf(params);
+    if (q) hash += '?' + q;
+    try { window.history.replaceState(null, '', window.location.pathname + window.location.search + hash); } catch (e) { /* ignore */ }
+    applyShell(name);
+    var pg = pages[name];
+    if (pg && typeof pg.enter === 'function') {
+      try { pg.enter(params); } catch (e) { console.error('page enter error', name, e); }
+    }
+  }
+  HPE.go = function (file, params) { navigate(file, params, false); };
+  HPE.replace = function (file, params) { navigate(file, params, false); };
+  HPE.nav = navigate;
+  /* 是否已登录并成功进过首页：置位后再次打开（含外链/授权回跳）不再走 loading 页 */
+  var KEY_ENTERED = 'hpe2027.entered';
+  HPE.markEntered = function () {
+    try { window.localStorage.setItem(KEY_ENTERED, '1'); } catch (e) { /* ignore */ }
   };
-  HPE.replace = function (file, params) {
-    window.location.replace(HPE.url(file, params));
+  HPE.hasEntered = function () {
+    try { return window.localStorage.getItem(KEY_ENTERED) === '1'; } catch (e) { return false; }
   };
+  HPE.start = function () {
+    if (started) return;
+    started = true;
+    bindAudioOnce();
+    var user = HPE.user();
+    if (window.localStorage.getItem(TOKEN_KEY) && user && HPE.hasEntered()) {
+      /* 已登录且进过首页：直接进首页（或待领取红包），不再展示 loading 页 */
+      var pending = null;
+      try { pending = window.sessionStorage.getItem('hpe2027_pending_claim'); } catch (e) { /* ignore */ }
+      if (pending === '1' && user.openid) {
+        try { window.sessionStorage.removeItem('hpe2027_pending_claim'); } catch (e) { /* ignore */ }
+        navigate('redpacket.html', { claim: 1 }, true);
+      } else {
+        navigate('home.html', {}, true);
+      }
+      try { HPE.handleWxCode(); } catch (e) { /* ignore */ }
+      HPE.restoreSession().then(function (ok) {
+        if (!ok && route !== 'login' && route !== 'loading') navigate('login.html', {}, true);
+      });
+      return;
+    }
+    navigate('index.html', {}, true);
+  };
+  HPE.onEnter = function (name, params, fn) { if (route === name && typeof fn === 'function') fn(params || {}); };
   function isDev() {
     try {
       if (new URLSearchParams(window.location.search).get('dev') === '1') return true;
@@ -115,6 +213,7 @@
   }
   HPE.isDev = isDev;
   function query(name) {
+    if (routeParams && Object.prototype.hasOwnProperty.call(routeParams, name)) return routeParams[name];
     try { return new URLSearchParams(window.location.search).get(name); } catch (e) { return null; }
   }
   HPE.query = query;
@@ -210,7 +309,9 @@
 
   /* ------------------------------ 轻提示 ------------------------------ */
   HPE.toast = function (msg, type) {
-    var el = $('#b2Toast') || $('#toast');
+    var act = document.querySelector('.spa-page:not([hidden])');
+    var el = act ? act.querySelector('#b2Toast, #toast') : null;
+    if (!el) el = $('#b2Toast') || $('#toast');
     if (!el) return;
     el.textContent = msg;
     el.classList.toggle('is-warn', type === 'warn');
@@ -232,11 +333,13 @@
     duckRatio: 0.53,
     duckBack: 170,
     gap: { tap: 110, open: 240, close: 200, ok: 400, retry: 420, unwrap: 420, reveal: 1400, start: 700,
-      score: 1366, rank: 545, poster: 654, end: 990 }
+      score: 1366, rank: 545, poster: 654, end: 990,
+      drop: 169, land: 140, merge: 70, line: 465, shuffle: 695, pause: 318, resume: 341 }
   };
   var actx = null, master = null, bgmBus = null, sfxBus = null;
   var bufCache = {}, bufLoading = {};
-  var curTrack = null, curSrc = null, curStartAt = 0, curOffset = 0;
+  var curTrack = null, curSrc = null, curGain = null, curStartAt = 0, curOffset = 0, curOffsetTrack = null;
+  var audioBound = false, muteBound = false;
   var wantTrack = null, unlocked = false, duckTimer = 0;
   var lastAt = {}, playCount = {}, muted = read(KEY_MUTED, false) === true;
   var outerSuppressed = false;
@@ -276,9 +379,7 @@
   }
 
   function paintMute() {
-    ['b2Mute', 'gmMute'].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (!el) return;
+    $$('#b2Mute, #gmMute').forEach(function (el) {
       if (muted) el.classList.add('is-off'); else el.classList.remove('is-off');
       el.setAttribute('aria-pressed', muted ? 'true' : 'false');
     });
@@ -353,11 +454,36 @@
     if (curSrc) {
       try {
         curOffset = ((actx.currentTime - curStartAt) + curOffset) % (bufCache['bgm:' + curTrack] ? bufCache['bgm:' + curTrack].duration : 1);
-      } catch (e) { curOffset = 0; }
+        curOffsetTrack = curTrack;
+      } catch (e) { curOffset = 0; curOffsetTrack = null; }
       try { curSrc.stop(0); } catch (e) { /* ignore */ }
       curSrc = null;
+      curGain = null;
     }
     curTrack = null;
+  }
+  /* 淡出后停止，并记住该曲目的位置（GAME_AUDIO.stop(sec) 用） */
+  function stopCurrentFade(sec) {
+    playGen++;
+    if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
+    var src = curSrc, g = curGain;
+    if (curTrack) {
+      try {
+        var d = bufCache['bgm:' + curTrack] ? bufCache['bgm:' + curTrack].duration : 0;
+        var pos = curOffset + (actx.currentTime - curStartAt);
+        if (d) pos = pos % d;
+        curOffset = pos;
+        curOffsetTrack = curTrack;
+        writePos(curTrack, pos);
+      } catch (e) { /* ignore */ }
+    }
+    curSrc = null; curGain = null; curTrack = null;
+    if (!src || !actx) return;
+    try {
+      var t0 = actx.currentTime;
+      if (g) { g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(g.gain.value, t0); g.gain.linearRampToValueAtTime(0, t0 + sec); }
+      src.stop(t0 + sec + 0.05);
+    } catch (e) { /* ignore */ }
   }
   function playTrack(name) {
     if (!name || name === curTrack) return;
@@ -377,12 +503,15 @@
         prev.stop(t0 + A.fade + 0.02);
       } catch (e) { /* ignore */ }
       curOffset = 0;
+      curOffsetTrack = null;
       curSrc = null;
+      curGain = null;
     }
     curTrack = name;
-    /* 同曲续播（静音/暂停恢复）优先用内存里的 curOffset，否则用上一页保存的位置接着播 */
-    var from = curOffset || takeSavedPos(name);
+    /* 同曲续播（静音/暂停恢复）优先用该曲内存里的 curOffset，否则用上一页保存的位置接着播；换曲一律从头 */
+    var from = (curOffsetTrack === name ? curOffset : 0) || takeSavedPos(name);
     curOffset = from;
+    curOffsetTrack = name;
     loadBuf('bgm:' + name, function (buf) {
       if (!buf) { if (gen === playGen && curTrack === name) curTrack = null; return; }
       if (gen !== playGen || curTrack !== name) return;
@@ -397,6 +526,7 @@
         g.connect(bgmBus);
         src.start(0, from % (buf.duration || 1));
         curSrc = src;
+        curGain = g;
         curStartAt = actx.currentTime;
         playCount['bgm:' + name] = (playCount['bgm:' + name] || 0) + 1;
         var t = actx.currentTime;
@@ -441,7 +571,7 @@
     playGen++;
     if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     actx = null; master = null; bgmBus = null; sfxBus = null;
-    curSrc = null; curTrack = null; curOffset = 0; curStartAt = 0;
+    curSrc = null; curGain = null; curTrack = null; curOffset = 0; curOffsetTrack = null; curStartAt = 0;
     restorePending = false;
     bufCache = {}; bufLoading = {};
     try { if (oldSrc) oldSrc.stop(0); } catch (e) { /* ignore */ }
@@ -490,8 +620,17 @@
     },
     stop: function (sec) {
       wantTrack = null;
-      if (curSrc) stopCurrent();
+      outerSuppressed = false;
+      if (curSrc) stopCurrentFade(sec === undefined ? A.fade : sec);
+      else if (curTrack) { curTrack = null; }
     },
+    current: function () {
+      if (curTrack) return curTrack;
+      if (wantTrack) return wantTrack;
+      var sv = readPos();
+      return sv && sv.t ? sv.t : null;
+    },
+    onHidden: null,
     muted: function () { return muted; },
     setMuted: function (onOff) {
       muted = !!onOff;
@@ -588,6 +727,7 @@
       document.addEventListener('keydown', kick, true);
       document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
+          if (typeof HPE.audio.onHidden === 'function') { try { HPE.audio.onHidden(); } catch (e) { /* ignore */ } }
           hiddenSuspended = true;
           needGestureRebuild = true;
           savePos();
@@ -623,19 +763,29 @@
     }
   }
   function bindMuteButtons() {
-    ['b2Mute', 'gmMute'].forEach(function (id) {
-      var el = document.getElementById(id);
+    if (muteBound) return;
+    muteBound = true;
+    document.addEventListener('click', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('#b2Mute, #gmMute') : null;
       if (!el) return;
-      el.addEventListener('click', function () {
-        HPE.sfx('tap');
-        HPE.audio.setMuted(!muted);
-      }, false);
-    });
+      var pg = el.closest('.spa-page');
+      if (pg && pg.hasAttribute('hidden')) return;
+      HPE.sfx('tap');
+      HPE.audio.setMuted(!muted);
+    }, false);
     paintMute();
   }
-  HPE.initAudio = function (track) {
+  function bindAudioOnce() {
+    if (audioBound) return;
+    audioBound = true;
     bindAudio();
     bindMuteButtons();
+    window.addEventListener('storage', function (e) {
+      if (!e.key || e.key === KEY_MUTED) HPE.audio.syncFromStorage();
+    });
+  }
+  HPE.initAudio = function (track) {
+    if (!audioBound) bindAudioOnce();
     if (track) {
       /* 先尝试直接起播（部分环境允许），被拦截时等首次触摸解锁 */
       if (ensureCtx()) {
@@ -644,9 +794,6 @@
       }
       HPE.audio.track(track);
     }
-    window.addEventListener('storage', function (e) {
-      if (!e.key || e.key === KEY_MUTED) HPE.audio.syncFromStorage();
-    });
   };
 
   /* ------------------------------ 微信授权 ------------------------------ */
@@ -745,8 +892,11 @@
       if (query('dev') === '1') window.localStorage.setItem('hpe2027_dev', '1');
       else window.localStorage.removeItem('hpe2027_dev');
     } catch (e) { /* ignore */ }
-    if (!dev) return;
+    var oldBtn = document.getElementById('hpeDevLogout');
+    if (!dev) { if (oldBtn && oldBtn.parentNode) oldBtn.parentNode.removeChild(oldBtn); return; }
+    if (oldBtn) return;
     var btn = document.createElement('div');
+    btn.id = 'hpeDevLogout';
     btn.className = 'b2-dev-logout';
     btn.textContent = '退出';
     btn.style.cssText = 'position:fixed;top:10px;right:10px;z-index:999;padding:7px 14px;' +
@@ -781,7 +931,11 @@
   /* 动作点击分发：注册 data-act 处理器 */
   HPE.bindActions = function (actions, sfxMap) {
     sfxMap = sfxMap || {};
+    var owner = route;
     document.addEventListener('click', function (e) {
+      if (owner && route !== owner) return;
+      var pgEl = e.target && e.target.closest ? e.target.closest('.spa-page') : null;
+      if (pgEl && pgEl.hasAttribute('hidden')) return;
       if (e.target.closest && e.target.closest('a[href]')) return;
       var el = e.target.closest ? e.target.closest('[data-act]') : null;
       if (!el) return;

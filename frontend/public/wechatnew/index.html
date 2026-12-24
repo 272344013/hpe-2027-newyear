@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <title>2027 HPE 新年活动</title>
-<link rel="stylesheet" href="css/b2.css?v=20261223p">
+<link rel="stylesheet" href="css/style.css?v=20261224b">
+<link rel="stylesheet" href="css/b2.css?v=20261224b">
 <script>
   /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起 */
   (function () {
@@ -24,7 +25,8 @@
   })();
 </script>
 </head>
-<body class="b2-body b2-app" data-page="loading" data-track="home">
+<body class="b2-body b2-app" data-page="loading">
+<div class="spa-page" data-spa-page="loading" hidden>
 <div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:transparent;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
   <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">加载中…</div>
 </div>
@@ -56,8 +58,1110 @@
     <div class="b2-toast" id="b2Toast"></div>
   </div>
 </div>
-<script src="js/core.js?v=20261223p"></script>
-<script src="js/page-loading.js?v=20261223p"></script>
+</div>
+
+<div class="spa-page" data-spa-page="login" hidden>
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+    <!-- 员工登录页 -->
+    <section class="b2-page is-active" data-screen="02">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+          <img class="b2-logo b2-p02-logo" src="images/hpe-logo.png" alt="HPE">
+
+          <img class="b2-art b2-p02-title" src="images/title-02.webp" alt="喜气洋洋 福运满堂">
+          <img class="b2-p02-art" src="images/art-login.webp" alt="">
+
+          <img class="b2-p02-panel" src="images/panel-login.webp" alt="">
+          <img class="b2-p02-input i1" src="images/input-lg.webp" alt="">
+          <img class="b2-p02-input i2" src="images/input-lg.webp" alt="">
+          <img class="b2-p02-input i3" src="images/input-lg.webp" alt="">
+
+          <div class="b2-t b2-p02-label l1">员工号</div>
+          <div class="b2-t b2-p02-label l2">邮箱</div>
+          <div class="b2-t b2-p02-label l3">昵称</div>
+
+          <input class="b2-field b2-p02-field f1" id="b2Staff" type="text" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" maxlength="16" placeholder="请输入员工号">
+          <input class="b2-field b2-p02-field f2" id="b2Mail" type="email" inputmode="email" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" placeholder="请输入匹配邮箱">
+          <input class="b2-field b2-p02-field f3" id="b2Nick" type="text" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" maxlength="16" placeholder="请输入昵称">
+
+          <div class="b2-t b2-p02-tip">16 字符以内</div>
+
+          <div class="b2-btn b2-p02-login" data-act="login">
+            <img src="images/btn-login.webp" alt="">
+            <span class="b2-label">登录</span>
+          </div>
+
+          <div class="b2-t is-cream is-bold is-center b2-p02-foot">仅限中国大陆正式员工<br>请使用本人信息登录</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="home" hidden>
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+
+    <!-- 活动总首页 -->
+    <section class="b2-page" data-screen="03" id="homeMain">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+          <img class="b2-logo b2-p03-logo" src="images/hpe-logo.png" alt="HPE">
+
+          <img class="b2-art b2-p03-title" src="images/title-home.webp" alt="喜气洋洋 福运满堂">
+          <img class="b2-p03-art" src="images/art-home.webp" alt="">
+
+          <div class="b2-t b2-p03-hi is-center" data-fill="nick">Hi，幸运小羊</div>
+
+          <div class="b2-btn b2-p03-challenge" data-act="challenge">
+            <img src="images/btn-challenge.webp" alt="">
+            <span class="b2-label">点击按钮 挑战游戏</span>
+          </div>
+
+          <img class="b2-art b2-p03-subtitle" src="images/subtitle-b2.webp" alt="合出新年好彩头">
+
+          <div class="b2-btn is-cream b2-p03-rank" data-act="rank">
+            <img src="images/btn-rank.webp" alt="">
+            <img class="b2-p03-btn-icon" src="images/icon-rank-b2.webp" alt="">
+            <span class="b2-p03-btn-text">排行榜</span>
+          </div>
+
+          <div class="b2-btn is-cream b2-p03-profile" data-act="profile">
+            <img src="images/btn-profile.webp" alt="">
+            <img class="b2-p03-btn-icon" src="images/icon-user.webp" alt="">
+            <span class="b2-p03-btn-text">个人信息</span>
+          </div>
+
+          <div class="b2-btn b2-p03-claim" data-act="claim-home" data-when="unclaimed">
+            <img src="images/btn-claim-03.webp" alt="">
+            <span class="b2-label">领取红包</span>
+          </div>
+          <div class="b2-btn is-gray b2-p03-claimed" data-act="claimed-home" data-when="claimed" hidden>
+            <img src="images/btn-claimed-03.webp" alt="">
+            <span class="b2-label">已领取</span>
+          </div>
+
+          <div class="b2-link b2-p03-rules" data-act="rules-a">活动规则</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 活动截止首页 -->
+    <section class="b2-page" data-screen="12" id="homeEnded">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+
+          <img class="b2-art b2-p03-title" src="images/title-home.webp" alt="喜气洋洋 福运满堂">
+          <img class="b2-p03-art" src="images/art-home.webp" alt="">
+
+          <div class="b2-t b2-p03-hi is-center" data-fill="nick">Hi，幸运小羊</div>
+
+          <div class="b2-btn is-gray b2-p12-ended">
+            <img src="images/btn-ended.webp" alt="">
+            <span class="b2-label">挑战已结束</span>
+          </div>
+
+          <div class="b2-t is-cream is-center b2-p12-thanks">感谢参与，祝你新年好运满满</div>
+
+          <div class="b2-btn is-cream b2-p03-rank" data-act="rank">
+            <img src="images/btn-rank.webp" alt="">
+            <img class="b2-p03-btn-icon" src="images/icon-rank-b2.webp" alt="">
+            <span class="b2-p03-btn-text">排行榜</span>
+          </div>
+
+          <div class="b2-btn is-cream b2-p03-profile" data-act="profile">
+            <img src="images/btn-profile.webp" alt="">
+            <img class="b2-p03-btn-icon" src="images/icon-user.webp" alt="">
+            <span class="b2-p03-btn-text">个人信息</span>
+          </div>
+
+          <div class="b2-link b2-p03-rules" data-act="rules-a">活动规则</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="address" hidden>
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+
+    <!-- 收件信息 -->
+    <section class="b2-page is-active" data-screen="04">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+
+          <img class="b2-p04-art" src="images/art-form.webp" alt="">
+          <img class="b2-art b2-p04-title" src="images/title-profile.webp" alt="收件信息">
+          <div class="b2-t is-cream b2-p04-note is-center">用于实物奖品寄送</div>
+
+          <div class="b2-btn is-cream b2-top-btn" data-act="home">
+            <img src="images/btn-home.webp" alt="">
+            <img class="b2-icon" src="images/icon-home-b2.webp" alt="">
+            <span class="b2-label">返回首页</span>
+          </div>
+
+          <img class="b2-p04-panel" src="images/panel-form.webp" alt="">
+          <img class="b2-p04-input i1" src="images/input-md.webp" alt="">
+          <img class="b2-p04-input i2" src="images/input-md.webp" alt="">
+          <img class="b2-p04-input i3" src="images/input-md.webp" alt="">
+          <img class="b2-p04-input i4" src="images/input-area.webp" alt="">
+
+          <div class="b2-t b2-p04-label l1">收件人姓名</div>
+          <div class="b2-t b2-p04-label l2">手机号码</div>
+          <div class="b2-t b2-p04-label l3">所在地区</div>
+          <div class="b2-t b2-p04-label l4">详细地址</div>
+
+          <input class="b2-field b2-p04-field f1" id="b2Name" type="text" autocomplete="off" placeholder="请输入姓名">
+          <input class="b2-field b2-p04-field f2" id="b2Phone" type="tel" inputmode="numeric" autocomplete="off"
+                 maxlength="11" placeholder="请输入手机号码">
+
+          <div class="b2-p04-area" id="b2AreaText" data-act="area">请选择省 / 市 / 区</div>
+          <img class="b2-p04-chevron" src="images/icon-chevron.webp" alt="">
+
+          <textarea class="b2-field b2-p04-field f4" id="b2Detail" rows="3"
+                    autocomplete="off" placeholder="街道、门牌号等"></textarea>
+
+          <div class="b2-p04-agree" data-act="agree">
+            <span class="b2-p04-check">
+              <img id="b2CheckOff" src="images/checkbox-off.webp" alt="未勾选">
+              <img id="b2CheckOn" src="images/checkbox-on.webp" alt="已勾选" hidden>
+            </span>
+            <span class="b2-p04-agree-text">我已阅读并知晓<span class="b2-u" data-act="notice">填写须知</span></span>
+          </div>
+
+          <div class="b2-btn is-disabled b2-p04-save" data-act="save" data-when="unagreed">
+            <img src="images/btn-save-disabled.webp" alt="">
+            <span class="b2-label">保存信息</span>
+          </div>
+          <div class="b2-btn b2-p04-save" data-act="save" data-when="agreed" hidden>
+            <img src="images/btn-save-on.webp" alt="">
+            <span class="b2-label">保存信息</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 选择地区弹层 -->
+    <div class="b2-sheet" id="b2SheetArea">
+      <div class="b2-sheet-mask is-area"></div>
+      <img class="b2-area-panel" src="images/dlg-area.webp" alt="">
+      <div class="b2-link b2-area-cancel" data-act="area-cancel">取消</div>
+      <div class="b2-t is-bold is-center b2-area-title">选择地区</div>
+      <div class="b2-link b2-area-ok" data-act="area-ok">确定</div>
+      <div class="b2-t b2-area-head h1">省 / 直辖市</div>
+      <div class="b2-t b2-area-head h2">城市</div>
+      <div class="b2-t b2-area-head h3">区 / 县</div>
+      <div class="b2-area-divider"></div>
+      <div class="b2-area-cols">
+        <div class="b2-area-col" id="b2ProvList"></div>
+        <div class="b2-area-col" id="b2CityList"></div>
+        <div class="b2-area-col" id="b2DistList"></div>
+      </div>
+    </div>
+
+    <!-- 填写须知弹层 -->
+    <div class="b2-sheet" id="b2SheetNotice">
+      <div class="b2-sheet-mask is-area"></div>
+      <img class="b2-notice-panel" src="images/dlg-notice.webp" alt="">
+      <div class="b2-t is-bold is-center b2-notice-title">填写须知</div>
+      <div class="b2-close b2-notice-close" data-act="notice-close" role="button" aria-label="关闭"><img src="images/icon-close-notice.webp" alt=""></div>
+
+      <div class="b2-notice-marker m1"></div>
+      <div class="b2-notice-h h1">请准确填写</div>
+      <div class="b2-notice-p p1">请填写收件人姓名和手机号。<br>请提供完整的收件地址。</div>
+
+      <div class="b2-notice-marker m2"></div>
+      <div class="b2-notice-h h2">信息使用与保护</div>
+      <div class="b2-notice-p p2">所填信息仅用于寄送新年活动礼品。<br>仅在寄送需要时与您联系。</div>
+
+      <div class="b2-notice-marker m3"></div>
+      <div class="b2-notice-h h3">保留与删除</div>
+      <div class="b2-notice-p p3">信息保留至礼品寄送及相关处理完成。<br>此后将删除信息或进行匿名化处理。<br>法律法规要求保留的信息除外。</div>
+
+      <div class="b2-link is-bold b2-notice-privacy" data-act="privacy">查看《HPE 隐私声明》 ↗</div>
+
+      <div class="b2-btn b2-notice-ok" data-act="notice-close">
+        <img src="images/btn-notice-ok.webp" alt="">
+        <span class="b2-label">知道了，继续填写</span>
+      </div>
+    </div>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="rules" hidden>
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+    <!-- 活动规则 -->
+    <section class="b2-page is-active" data-screen="10">
+      <div class="b2-scroll">
+        <div class="b2-canvas" id="b2RulesCanvas">
+          <img class="b2-bg" id="b2RulesBg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+
+          <img class="b2-art b2-p10-title" src="images/title-rules.webp" alt="活动规则">
+          <img class="b2-p10-panel" id="b2Panel" src="images/panel-rules-a.webp" alt="">
+
+          <div class="b2-btn b2-p10-tab tab-play is-on" id="b2TabPlay" data-act="tab-a">
+            <img id="b2TabPlayImg" src="images/tab-play-on.webp" alt="">
+            <span class="b2-label">玩法与积分</span>
+          </div>
+          <div class="b2-btn is-cream b2-p10-tab tab-rank tab-b" id="b2TabRank" data-act="tab-b">
+            <img id="b2TabRankImg" src="images/tab-rank-off.webp" alt="">
+            <span class="b2-label">排名与奖励</span>
+          </div>
+
+          <div class="b2-p10-scroll" id="b2ContentA">
+            <div class="b2-t b2-p10-h">活动时间（北京时间）</div>
+            <div class="b2-t b2-p10-p">开始　<span data-time="activity_start">以活动公告为准</span><br>截止　<span data-time="activity_end">以活动公告为准</span></div>
+
+            <div class="b2-t b2-p10-h">投放与合成</div>
+            <div class="b2-t b2-p10-p">左右移动选择落点，松手投放。<br>两个同级元素相碰，会合成高一级的元素。</div>
+
+            <div class="b2-t b2-p10-h">合成顺序</div>
+            <div class="b2-t b2-p10-p">1–4 级　金铃、福包、元宝、锦囊<br>5–8 级　初喜羊、迎春羊、招财羊、福运满堂羊</div>
+
+            <div class="b2-t b2-p10-h">积分与结束</div>
+            <div class="b2-t b2-p10-p">每次合成都能得分，单局不限时。<br>合成 8 级元素后仍可继续挑战。<br>堆叠高度持续超过警戒线，本局结束。</div>
+
+            <div class="b2-t b2-p10-h">重新排列</div>
+            <div class="b2-t b2-p10-p">每局最多可重新排列 3 次。<br>重排后，原有元素和积分不变。<br>重排成功扣 1 次，失败不扣次数。</div>
+          </div>
+
+          <div class="b2-p10-scroll" id="b2ContentB" hidden>
+            <div class="b2-t b2-p10-h">排名方式</div>
+            <div class="b2-t b2-p10-p">按个人最高单局积分从高到低排名。<br>积分相同时，先达到该积分者优先。</div>
+
+            <div class="b2-t b2-p10-h">实物奖励</div>
+            <div class="b2-t b2-p10-p">实物奖按最终排名发放，与红包可兼得。<br>请在活动截止前完善收件信息。</div>
+
+            <div class="b2-t b2-p10-h">红包资格</div>
+            <div class="b2-t b2-p10-p">活动期间完成一场游戏，<br>即可在红包开放时间内领取随机红包。<br>每人限领一个。</div>
+
+            <div class="b2-t b2-p10-h">红包开放时间（北京时间）</div>
+            <div class="b2-t b2-p10-p">开始　<span data-time="redpack_start">以活动公告为准</span><br>截止　<span data-time="redpack_end">以活动公告为准</span></div>
+
+            <div class="b2-t b2-p10-h">红包有效期</div>
+            <div class="b2-t b2-p10-p">红包自发放起 24 小时内有效。<br>请及时在红包页领取，逾期不补。</div>
+
+            <div class="b2-t b2-p10-h">活动截止</div>
+            <div class="b2-t b2-p10-p">活动截止后不能开启新局。<br>已开始的游戏可以继续完成。<br>截止后完成的对局不计入排行榜。</div>
+          </div>
+
+          <div class="b2-btn b2-p10-ok" id="b2Ok" data-act="rules-ok">
+            <img src="images/btn-ok-rules.webp" alt="">
+            <span class="b2-label">知道了</span>
+          </div>
+
+          <div class="b2-btn is-cream b2-top-btn" data-act="home">
+            <img src="images/btn-home.webp" alt="">
+            <img class="b2-icon" src="images/icon-home-b2.webp" alt="">
+            <span class="b2-label">返回首页</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="redpacket" hidden>
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+
+    <!-- 红包领取 -->
+    <section class="b2-page is-active" data-screen="07">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+
+          <img class="b2-art b2-p07-title" src="images/title-packet.webp" alt="新年红包">
+          <div class="b2-t is-cream is-bold is-center b2-p07-slogan">好运与你相伴</div>
+          <img class="b2-p07-art" src="images/art-packet.webp" alt="">
+
+          <div class="b2-t is-cream b2-p07-body">活动期间完成一场游戏，即可在红包开放时间内领取随机红包。每人限领一个。</div>
+          <div class="b2-t is-cream is-center b2-p07-note">红包有效期24小时，请及时领取，逾期不补。</div>
+
+          <div class="b2-btn b2-p07-claim" data-act="claim" data-when="unclaimed">
+            <img src="images/btn-claim-03.webp" alt="">
+            <span class="b2-label">领取红包</span>
+          </div>
+          <div class="b2-btn is-gray b2-p07-claimed" data-act="claimed-home" data-when="claimed" hidden>
+            <img src="images/btn-claimed-03.webp" alt="">
+            <span class="b2-label">已领取</span>
+          </div>
+
+          <div class="b2-link b2-p07-link-rule" data-act="rule">领取规则</div>
+
+          <div class="b2-btn is-cream b2-top-btn" data-act="home">
+            <img src="images/btn-home.webp" alt="">
+            <img class="b2-icon" src="images/icon-home-b2.webp" alt="">
+            <span class="b2-label">返回首页</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分配金额弹层 -->
+    <div class="b2-sheet" id="b2SheetAmount">
+      <div class="b2-sheet-mask b2-amount-mask"></div>
+      <img class="b2-amount-panel" src="images/dlg-amount.webp" alt="">
+      <div class="b2-t is-bold is-center b2-amount-title">恭喜你获得新年红包</div>
+      <div class="b2-close b2-amount-close" data-act="amount-close" role="button" aria-label="关闭"><img src="images/icon-close-amount.webp" alt=""></div>
+      <div class="b2-amount-num" data-amount>16.88</div>
+      <div class="b2-amount-unit">元</div>
+      <div class="b2-t is-center b2-amount-tip"></div>
+      <div class="b2-btn b2-amount-guide" data-act="receive">
+        <img src="images/btn-guide-modal.webp" alt="">
+        <span class="b2-label">领取</span>
+      </div>
+    </div>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="redpacket-result" hidden>
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+    <!-- 红包发放结果 -->
+    <section class="b2-page is-active" data-screen="08">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+
+          <img class="b2-art b2-p08-title" src="images/title-sent.webp" alt="红包已发放">
+          <div class="b2-t is-cream is-bold is-center b2-p08-amount">你已获得 <span data-amount>16.88</span> 元红包</div>
+          <img class="b2-p08-art" src="images/art-result.webp" alt="">
+
+          <div class="b2-btn is-gray b2-p08-claimed" data-when="claimed-result" data-act="claimed-tip">
+            <img src="images/btn-claimed-08.webp" alt="">
+            <span class="b2-label">已领取</span>
+          </div>
+
+          <div class="b2-link b2-p08-link-rule" data-act="rule">领取规则</div>
+
+          <div class="b2-btn is-cream b2-top-btn" data-act="home">
+            <img src="images/btn-home.webp" alt="">
+            <img class="b2-icon" src="images/icon-home-b2.webp" alt="">
+            <span class="b2-label">返回首页</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="game" hidden>
+<div id="viewport">
+  <div id="stage">
+    <img class="stage-bg" src="images/background.webp" alt="">
+
+    <div class="decor-layer" id="decorLayer">
+      <img class="decor-left" src="images/decor-left.webp" alt="">
+      <img class="decor-right" src="images/decor-left.webp" alt="">
+      <img class="decor-bottom" src="images/decor-bottom.webp" alt="">
+    </div>
+
+    <!-- ============ B01 游戏首页 ============ -->
+    <section class="page" id="page-B01" data-state="B01">
+      <div class="home-top btn btn-cream" id="b01HomeTop" role="button">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <img class="art-title" src="images/title.webp" alt="好运合合乐">
+      <img class="art-subtitle" src="images/subtitle.webp" alt="合出新年好彩头">
+
+      <div class="txt cream g-title">合成图鉴</div>
+
+      <div class="gallery">
+        <img class="g-item g1" src="images/object-l1.webp" alt="">
+        <img class="g-item g2" src="images/object-l2.webp" alt="">
+        <img class="g-item g3" src="images/object-l3.webp" alt="">
+        <img class="g-item g4" src="images/object-l4.webp" alt="">
+        <img class="g-item g5" src="images/object-l5.webp" alt="">
+        <img class="g-item g6" src="images/object-l6.webp" alt="">
+        <img class="g-item g7" src="images/object-l7.webp" alt="">
+        <img class="g-item g8" src="images/object-l8.webp" alt="">
+        <div class="txt cream g-label l1">1 金铃</div>
+        <div class="txt cream g-label l2">2 福包</div>
+        <div class="txt cream g-label l3">3 元宝</div>
+        <div class="txt cream g-label l4">4 锦囊</div>
+        <div class="txt cream g-label l5">5 初喜羊</div>
+        <div class="txt cream g-label l6">6 迎春羊</div>
+        <div class="txt cream g-label l7">7 招财羊</div>
+        <div class="txt cream g-label l8">8 福运满堂羊</div>
+      </div>
+
+      <div class="txt cream how-title">玩法速览</div>
+      <div class="step-circle s1"><span>1</span></div>
+      <div class="step-circle s2"><span>2</span></div>
+      <div class="step-circle s3"><span>3</span></div>
+      <div class="txt cream how-line h1">左右移动，松手投放</div>
+      <div class="txt cream how-line h2">相同等级接触，合成升级</div>
+      <div class="txt cream how-line h3">每次合成得分，单局不限时</div>
+
+      <div class="btn btn-red main-btn start-btn" id="b01Start">
+        <img class="btn-base" src="images/button-red.webp" alt="">
+        <span class="btn-label">开始挑战</span>
+      </div>
+      <div class="btn btn-cream main-btn rank-btn" id="b01Rank">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="rank-btn-icon" src="images/icon-rank-button.webp" alt="">
+        <span class="btn-label rank-btn-label">排行榜</span>
+      </div>
+
+      <div class="txt cream rules-link" id="b01Rules">活动规则</div>
+      <div class="gallery-hotspot" id="b01Gallery" role="button" aria-label="查看八级合成图鉴"></div>
+    </section>
+
+    <!-- ============ A02 活动已结束 ============ -->
+    <section class="page" id="page-A02" data-state="A02">
+      <div class="home-top btn btn-cream" id="a02HomeTop" role="button">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <img class="art-title" src="images/title.webp" alt="好运合合乐">
+      <img class="art-subtitle" src="images/subtitle.webp" alt="合出新年好彩头">
+
+      <div class="txt cream g-title">合成图鉴</div>
+
+      <div class="gallery">
+        <img class="g-item g1" src="images/object-l1.webp" alt="">
+        <img class="g-item g2" src="images/object-l2.webp" alt="">
+        <img class="g-item g3" src="images/object-l3.webp" alt="">
+        <img class="g-item g4" src="images/object-l4.webp" alt="">
+        <img class="g-item g5" src="images/object-l5.webp" alt="">
+        <img class="g-item g6" src="images/object-l6.webp" alt="">
+        <img class="g-item g7" src="images/object-l7.webp" alt="">
+        <img class="g-item g8" src="images/object-l8.webp" alt="">
+        <div class="txt cream g-label l1">1 金铃</div>
+        <div class="txt cream g-label l2">2 福包</div>
+        <div class="txt cream g-label l3">3 元宝</div>
+        <div class="txt cream g-label l4">4 锦囊</div>
+        <div class="txt cream g-label l5">5 初喜羊</div>
+        <div class="txt cream g-label l6">6 迎春羊</div>
+        <div class="txt cream g-label l7">7 招财羊</div>
+        <div class="txt cream g-label l8">8 福运满堂羊</div>
+      </div>
+
+      <div class="txt cream how-title">玩法速览</div>
+      <div class="step-circle s1"><span>1</span></div>
+      <div class="step-circle s2"><span>2</span></div>
+      <div class="step-circle s3"><span>3</span></div>
+      <div class="txt cream how-line h1">左右移动，松手投放</div>
+      <div class="txt cream how-line h2">相同等级接触，合成升级</div>
+      <div class="txt cream how-line h3">每次合成得分，单局不限时</div>
+
+      <div class="btn btn-cream main-btn start-btn is-disabled" id="a02Start">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <span class="btn-tint"></span>
+        <span class="btn-label disabled-label">活动已结束</span>
+      </div>
+      <div class="btn btn-cream main-btn rank-btn" id="a02Rank">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="rank-btn-icon" src="images/icon-rank-button.webp" alt="">
+        <span class="btn-label rank-btn-label">排行榜</span>
+      </div>
+
+      <div class="txt cream rules-link" id="a02Rules">活动规则</div>
+    </section>
+
+    <!-- ============ U00 八级合成图鉴 ============ -->
+    <section class="page" id="page-U00" data-state="U00">
+      <div class="home-top btn btn-cream" id="u00Home">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <div class="txt cream u00-title">八级合成图鉴</div>
+
+      <div class="u00-item it1">
+        <img class="u00-token" src="images/token-l1.webp" alt="">
+        <div class="txt cream u00-label">Lv.1 金铃</div>
+      </div>
+      <div class="u00-item it2">
+        <img class="u00-token" src="images/token-l2.webp" alt="">
+        <div class="txt cream u00-label">Lv.2 福包</div>
+      </div>
+      <div class="u00-item it3">
+        <img class="u00-token" src="images/token-l3.webp" alt="">
+        <div class="txt cream u00-label">Lv.3 元宝</div>
+      </div>
+      <div class="u00-item it4">
+        <img class="u00-token" src="images/token-l4.webp" alt="">
+        <div class="txt cream u00-label">Lv.4 锦囊</div>
+      </div>
+      <div class="u00-item it5">
+        <img class="u00-token" src="images/token-l5.webp" alt="">
+        <div class="txt cream u00-label">Lv.5 初喜羊</div>
+      </div>
+      <div class="u00-item it6">
+        <img class="u00-token" src="images/token-l6.webp" alt="">
+        <div class="txt cream u00-label">Lv.6 迎春羊</div>
+      </div>
+      <div class="u00-item it7">
+        <img class="u00-token" src="images/token-l7.webp" alt="">
+        <div class="txt cream u00-label">Lv.7 招财羊</div>
+      </div>
+      <div class="u00-item it8">
+        <img class="u00-token" src="images/token-l8.webp" alt="">
+        <div class="txt cream u00-label">Lv.8 福运满堂羊</div>
+      </div>
+      <div class="btn btn-red main-btn u00-play" id="u00Play">
+        <img class="btn-base" src="images/button-red.webp" alt="">
+        <span class="btn-label">返回</span>
+      </div>
+    </section>
+
+    <!-- ============ U01 解锁新图鉴 ============ -->
+    <section class="page" id="page-U01" data-state="U01">
+      <div class="home-top btn btn-cream" id="u01Home">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <div class="score-block">
+        <div class="txt cream score-label">本局积分</div>
+        <div class="txt cream score-value" id="u01Score">1,798</div>
+        <div class="txt cream score-best" id="u01Best">个人最佳 2,680</div>
+      </div>
+
+      <div class="round-btn" id="u01Pause">
+        <img class="round-base" src="images/button-round.webp" alt="">
+        <img class="round-icon icon-pause" src="images/icon-pause.webp" alt="">
+      </div>
+      <div class="round-btn" id="u01Help">
+        <img class="round-base" src="images/button-round.webp" alt="">
+        <img class="round-icon icon-help" src="images/icon-help.webp" alt="">
+      </div>
+
+      <img class="board" src="images/board.webp" alt="">
+      <div class="warning-line"></div>
+      <div class="guide-line u01-guide"></div>
+
+      <div class="u01-tokens">
+        <img class="u01-el e1" src="images/token-l3.webp" alt="">
+        <img class="u01-el e2" src="images/token-l2.webp" alt="">
+        <img class="u01-el e3" src="images/token-l6.webp" alt="">
+        <img class="u01-el e4" src="images/token-l4.webp" alt="">
+        <img class="u01-el e5" src="images/token-l5.webp" alt="">
+        <img class="u01-el e6" src="images/token-l1.webp" alt="">
+        <img class="u01-el e7" src="images/token-l2.webp" alt="">
+        <img class="u01-el e8" src="images/token-l1.webp" alt="">
+        <img class="u01-el e9" src="images/token-l7.webp" alt="">
+        <img class="u01-el e10" src="images/token-l5.webp" alt="">
+        <img class="u01-el pending" src="images/token-l1.webp" alt="">
+      </div>
+
+      <div class="txt cream drop-hint">左右移动<br>松手投放</div>
+
+      <div class="btn btn-cream shuffle-btn" id="u01Shuffle">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="shuffle-icon" src="images/icon-shuffle.webp" alt="">
+        <span class="btn-label shuffle-label">重新排列 3/3</span>
+      </div>
+
+      <div class="u01-mask"></div>
+      <div class="u01-dialog">
+        <img class="u01-panel" src="images/modal.webp" alt="">
+        <div class="txt ink u01-dialog-title">解锁新图鉴</div>
+        <img class="u01-unlock-token" id="u01UnlockToken" src="images/object-l1.webp" alt="">
+        <div class="txt ink u01-unlock-name" id="u01UnlockName">Lv.1 金铃</div>
+        <div class="btn btn-red u01-continue" id="u01Continue">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">继续挑战</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 背景音乐开关 -->
+    <div class="gm-mute" id="gmMute" role="button" aria-label="背景音乐开关">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="gm-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="play" hidden>
+<div id="viewport">
+  <div id="stage" class="game-mode">
+    <img class="stage-bg" src="images/background.webp" alt="">
+
+    <!-- ============ B02 游戏进行中（含暂停/重开/返回确认弹窗） ============ -->
+    <section class="page active" id="page-GAME" data-state="B02">
+      <div class="home-top btn btn-cream" id="gameHome">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <div class="score-block">
+        <div class="txt cream score-label">本局积分</div>
+        <div class="txt cream score-value" id="gameScore">0</div>
+        <div class="txt cream score-best" id="gameBest">个人最佳 0</div>
+      </div>
+
+      <div class="round-btn" id="gamePause">
+        <img class="round-base" src="images/button-round.webp" alt="">
+        <img class="round-icon icon-pause" src="images/icon-pause.webp" alt="">
+      </div>
+      <div class="round-btn" id="gameHelp">
+        <img class="round-base" src="images/button-round.webp" alt="">
+        <img class="round-icon icon-help" src="images/icon-help.webp" alt="">
+      </div>
+
+      <img class="board" src="images/board.webp" alt="">
+
+      <div class="warning-line"></div>
+
+      <canvas id="gameCanvas" width="940" height="1672"></canvas>
+      <div class="playfield" id="playfield"></div>
+
+      <div class="txt cream drop-hint">左右移动<br>松手投放</div>
+
+      <div class="btn btn-cream shuffle-btn" id="shuffleBtn">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="shuffle-icon" src="images/icon-shuffle.webp" alt="">
+        <span class="btn-label shuffle-label" id="shuffleLabel">重新排列 3/3</span>
+      </div>
+
+      <div class="dev-end-btn" id="devEndGame" hidden>结束游戏（测试）</div>
+
+      <div class="game-loading" id="gameLoading"><span>好运加载中…</span></div>
+
+      <!-- 暂停 -->
+      <div class="modal-layer" id="modal-pause">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <div class="txt ink modal-title">游戏已暂停</div>
+        <div class="txt ink modal-body modal-body-2">休息一下，好运稍后继续<br>暂停期间不会投放或合成</div>
+        <div class="btn btn-cream modal-btn mb-left" data-act="pause-restart">
+          <img class="btn-base" src="images/button-cream.webp" alt="">
+          <span class="btn-label">重新开始</span>
+        </div>
+        <div class="btn btn-red modal-btn mb-right" data-act="pause-resume">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">继续游戏</span>
+        </div>
+        </div>
+        <div class="pause-rules-hotspot" id="pauseRules" role="button" aria-label="查看活动规则"></div>
+        <div class="pause-home-hotspot" id="pauseHome" role="button" aria-label="返回首页"></div>
+      </div>
+
+      <!-- 重新开始确认 -->
+      <div class="modal-layer" id="modal-restart">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <img class="modal-icon" src="images/icon-shuffle.webp" alt="">
+        <div class="txt ink modal-title">重新开始？</div>
+        <div class="txt ink modal-body modal-body-wide">本局尚未完成<br>重新开始将不保留本局成绩</div>
+        <div class="btn btn-cream modal-btn mb-left" data-act="restart-cancel">
+          <img class="btn-base" src="images/button-cream.webp" alt="">
+          <span class="btn-label">继续本局</span>
+        </div>
+        <div class="btn btn-red modal-btn mb-right" data-act="restart-confirm">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">重新开始</span>
+        </div>
+        </div>
+      </div>
+
+      <!-- 返回首页确认 -->
+      <div class="modal-layer" id="modal-home">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <div class="txt ink modal-title">返回首页？</div>
+        <div class="txt ink modal-body modal-body-2">本局尚未完成<br>离开后将不保留本局成绩</div>
+        <div class="btn btn-cream modal-btn mb-left" data-act="home-cancel">
+          <img class="btn-base" src="images/button-cream.webp" alt="">
+          <span class="btn-label">继续本局</span>
+        </div>
+        <div class="btn btn-red modal-btn mb-right" data-act="home-confirm">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">返回首页</span>
+        </div>
+        </div>
+      </div>
+
+      <!-- 本局挑战完成 -->
+      <div class="modal-layer" id="modal-complete">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <div class="txt ink modal-title">本局挑战完成</div>
+        <div class="txt ink modal-body modal-body-wide">福气满满，好运已装满！<br>看看这次收获了多少好运</div>
+        <div class="btn btn-red modal-btn mb-single" data-act="complete-result">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">查看成绩</span>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 背景音乐开关 -->
+    <div class="gm-mute" id="gmMute" role="button" aria-label="背景音乐开关">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="gm-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="rank" hidden>
+<div id="viewport">
+  <div id="stage" class="c-bg-mode">
+    <div class="c-bg-layer" aria-hidden="true">
+      <img class="c-bg-img" src="images/bg-1672.webp" alt="">
+      <img class="c-decor-left" src="images/decor-left-b2.webp" alt="">
+      <img class="c-decor-right" src="images/decor-right.webp" alt="">
+      <img class="c-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+    </div>
+
+    <!-- C02 排行榜 -->
+    <section class="page active" id="page-C02" data-state="C02">
+      <div class="home-top btn btn-cream" id="c02Home">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <div class="txt cream rank-title">好运排行榜</div>
+
+      <div class="my-score" id="myScoreNoData">
+        <img class="my-score-role" src="images/object-l9.webp" alt="">
+        <div class="txt cream my-score-label">我的成绩</div>
+        <div class="txt cream no-score">暂无成绩</div>
+        <div class="txt cream no-score-tip">完成挑战后记录个人最佳</div>
+      </div>
+      <div class="my-score" id="myScoreHasData" hidden>
+        <img class="my-score-role" src="images/object-l9.webp" alt="">
+        <div class="txt cream my-score-label">我的成绩</div>
+        <div class="txt cream my-rank" id="myRankText">第 1 名</div>
+        <div class="txt cream my-best" id="myBestText">0 分</div>
+        <div class="txt cream my-name" id="myNameText">好运小羊</div>
+      </div>
+
+      <img class="rank-panel" src="images/panel-rank.webp" alt="">
+      <div class="rank-head"><span class="rh-rank">排名</span><span class="rh-name">昵称</span><span class="rh-score">积分</span></div>
+      <div class="rank-viewport" id="rankViewport">
+        <div class="rank-list" id="rankList"></div>
+      </div>
+      <div class="rank-track"></div>
+      <div class="rank-thumb" id="rankThumb"></div>
+
+      <div class="txt cream rank-note note-1">按个人最佳单局积分排名</div>
+      <div class="txt cream rank-note note-2">同分时，先达到该成绩者优先</div>
+
+      <div class="btn btn-red rank-start" id="c02Start">
+        <img class="btn-base" src="images/button-red.webp" alt="">
+        <span class="btn-label">开始挑战</span>
+      </div>
+      <div class="txt cream rank-rules-link" id="c02Rules">排名与奖励说明</div>
+    </section>
+
+    <div class="gm-mute" id="gmMute" role="button" aria-label="背景音乐开关">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="gm-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="result" hidden>
+<div id="viewport">
+  <div id="stage" class="c-bg-mode">
+    <div class="c-bg-layer" aria-hidden="true">
+      <img class="c-bg-img" src="images/bg-1672.webp" alt="">
+      <img class="c-decor-left" src="images/decor-left-b2.webp" alt="">
+      <img class="c-decor-right" src="images/decor-right.webp" alt="">
+      <img class="c-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+    </div>
+
+    <!-- C01 成绩结算 -->
+    <section class="page" id="page-C01" data-state="C01">
+      <div class="home-top btn btn-cream" id="c01Home">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <img class="art-title" src="images/title.webp" alt="好运合合乐">
+      <div class="txt cream result-subtitle">本局挑战完成</div>
+      <img class="result-hero" id="c01Hero" src="images/object-l9.webp" alt="">
+
+      <div class="txt cream result-score-label">本局积分</div>
+      <div class="txt cream result-score" id="c01Score">0</div>
+      <div class="txt cream result-max" id="c01Max">最高合成 1 级 · 金铃</div>
+
+      <img class="result-icon-best" src="images/icon-best.webp" alt="">
+      <img class="result-icon-rank" src="images/icon-rank.webp" alt="">
+      <div class="txt cream best-label">个人最佳</div>
+      <div class="txt cream best-value" id="c01Best">0</div>
+      <div class="txt cream rank-label">当前排名</div>
+      <div class="txt cream rank-value" id="c01Rank">—</div>
+
+      <div class="txt cream result-sync" id="c01Sync">本局成绩已同步</div>
+
+      <div class="btn btn-cream result-btn result-btn-left" id="c01RankBtn">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <span class="btn-label">排行榜</span>
+      </div>
+      <div class="btn btn-red result-btn result-btn-right" id="c01Replay">
+        <img class="btn-base" src="images/button-red.webp" alt="">
+        <span class="btn-label">再玩一次</span>
+      </div>
+
+      <div class="share-link" id="c01Share">
+        <img class="share-icon" src="images/icon-share.webp" alt="">
+        <span class="txt cream share-text">分享成绩</span>
+      </div>
+    </section>
+
+    <!-- C04 截止后本局结算 -->
+    <section class="page" id="page-C04" data-state="C04">
+      <div class="home-top btn btn-cream" id="c04Home">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <img class="art-title" src="images/title.webp" alt="好运合合乐">
+      <div class="txt cream result-subtitle">本局挑战完成</div>
+      <img class="result-hero" id="c04Hero" src="images/object-l9.webp" alt="">
+
+      <div class="txt cream result-score-label">本局积分</div>
+      <div class="txt cream result-score" id="c04Score">0</div>
+      <div class="txt cream result-max" id="c04Max">最高合成 1 级 · 金铃</div>
+
+      <img class="result-icon-best" src="images/icon-best.webp" alt="">
+      <img class="result-icon-rank" src="images/icon-rank.webp" alt="">
+      <div class="txt cream best-label">个人最佳</div>
+      <div class="txt cream best-value" id="c04Best">0</div>
+      <div class="txt cream rank-label">当前排名</div>
+      <div class="txt cream rank-value" id="c04Rank">—</div>
+
+      <div class="txt cream result-sync result-ended">活动已结束，本局不计入排行榜</div>
+
+      <div class="btn btn-cream result-btn result-btn-left" id="c04RankBtn">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <span class="btn-label">排行榜</span>
+      </div>
+      <div class="btn btn-red result-btn result-btn-right" id="c04HomeBtn">
+        <img class="btn-base" src="images/button-red.webp" alt="">
+        <span class="btn-label">返回首页</span>
+      </div>
+
+      <div class="share-link" id="c04Share">
+        <img class="share-icon" src="images/icon-share.webp" alt="">
+        <span class="txt cream share-text">分享成绩</span>
+      </div>
+    </section>
+
+    <div class="gm-mute" id="gmMute" role="button" aria-label="背景音乐开关">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="gm-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+</div>
+
+<div class="spa-page" data-spa-page="share" hidden>
+<div id="viewport">
+  <div id="stage" class="c-bg-mode">
+    <div class="c-bg-layer" aria-hidden="true">
+      <img class="c-bg-img" src="images/bg-1672.webp" alt="">
+      <img class="c-decor-left" src="images/decor-left-b2.webp" alt="">
+      <img class="c-decor-right" src="images/decor-right.webp" alt="">
+      <img class="c-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+    </div>
+
+    <!-- C03 分享成绩 -->
+    <section class="page active" id="page-C03" data-state="C03">
+      <div class="home-top btn btn-cream" id="c03Home">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <div class="txt cream share-title">分享成绩</div>
+      <div class="txt cream share-sub">长按海报，保存到手机</div>
+
+      <div class="poster" id="poster">
+        <img class="poster-bg" src="images/poster.webp" alt="">
+        <img class="poster-title" src="images/title.webp" alt="好运合合乐">
+        <div class="txt cream poster-name" id="posterName">好运小羊</div>
+        <img class="poster-hero" id="posterHero" src="images/object-l9.webp" alt="">
+        <div class="txt cream poster-score-label">本局积分</div>
+        <div class="txt cream poster-score" id="posterScore">0</div>
+        <div class="txt cream poster-max" id="posterMax">最高合成 1 级 · 金铃</div>
+        <div class="txt cream poster-brand">HPE 2027 新年活动</div>
+      </div>
+
+      <div class="btn btn-red share-back" id="c03Back">
+        <img class="btn-base" src="images/button-red.webp" alt="">
+        <span class="btn-label">返回成绩</span>
+      </div>
+    </section>
+
+    <div class="gm-mute" id="gmMute" role="button" aria-label="背景音乐开关">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="gm-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+</div>
+<script src="js/core.js?v=20261224b"></script>
+<script src="js/china-area.js?v=20261217w"></script>
+<script src="js/game-audio.js?v=20261224b"></script>
+<script src="js/page-loading.js?v=20261224b"></script>
+<script src="js/page-login.js?v=20261224b"></script>
+<script src="js/page-home.js?v=20261224b"></script>
+<script src="js/page-address.js?v=20261224b"></script>
+<script src="js/page-rules.js?v=20261224b"></script>
+<script src="js/page-redpacket.js?v=20261224b"></script>
+<script src="js/page-redpacket-result.js?v=20261224b"></script>
+<script src="js/page-rank.js?v=20261224b"></script>
+<script src="js/page-result.js?v=20261224b"></script>
+<script src="js/page-share.js?v=20261224b"></script>
+<script src="js/game-start.js?v=20261224b"></script>
+<script src="js/play.js?v=20261224b"></script>
 <script>
 (function () {
   var mask = document.getElementById('resMask');
@@ -74,6 +1178,9 @@
   else window.addEventListener('load', function () { window.setTimeout(close, 120); });
   window.setTimeout(close, 15000);
 })();
+</script>
+<script>
+if (window.HPE && HPE.start) HPE.start();
 </script>
 </body>
 </html>

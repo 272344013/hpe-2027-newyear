@@ -39,6 +39,12 @@
     return page;
   }
 
+  function goShare() {
+    var rr = loadResult();
+    if (rr) HPE.go('share.html');
+    else HPE.toast('暂无可分享的本局成绩');
+  }
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     HPE.initAudio('result');
@@ -46,11 +52,8 @@
     var r = loadResult();
     fill(r);
     HPE.sfx('score');
-
-    function goShare() {
-      if (r) HPE.go('share.html');
-      else HPE.toast('暂无可分享的本局成绩');
-    }
+    if (bound) return;
+    bound = true;
 
     HPE.on($('#c01Home'), 'click', function () { HPE.go('home.html'); });
     HPE.on($('#c01RankBtn'), 'click', function () { HPE.go('rank.html'); });
@@ -62,6 +65,5 @@
     HPE.on($('#c04Share'), 'click', goShare);
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('result', { enter: boot });
 })();

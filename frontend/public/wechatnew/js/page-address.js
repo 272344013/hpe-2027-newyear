@@ -45,8 +45,9 @@
     $('#b2CheckOff').hidden = draft.agreed;
     paintWhen();
   }
+  var ROOT = document.querySelector('.spa-page[data-spa-page="address"]');
   function paintWhen() {
-    $$('[data-when]').forEach(function (el) {
+    $$('[data-when]', ROOT).forEach(function (el) {
       var key = el.getAttribute('data-when');
       var show = key === 'agreed' ? draft.agreed : (key === 'unagreed' ? !draft.agreed : true);
       if (show) el.removeAttribute('hidden'); else el.setAttribute('hidden', 'hidden');
@@ -157,12 +158,17 @@
     });
   }
 
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     HPE.initAudio('home');
     HPE.setupDevLogout();
     loadDraft();
     paintAddress();
+    /* 拉服务端已存信息回填（覆盖本地旧草稿） */
+    HPE.restoreSession().then(function () { loadDraft(); paintAddress(); });
+    if (bound) return;
+    bound = true;
 
     var name = $('#b2Name'), phone = $('#b2Phone'), detail = $('#b2Detail');
     HPE.on(name, 'input', function () { draft.name = name.value; stashDraft(); });
@@ -173,9 +179,6 @@
     });
     HPE.on(detail, 'input', function () { draft.detail = detail.value; stashDraft(); });
     bindAreaColumns();
-
-    /* 拉服务端已存信息回填（覆盖本地旧草稿） */
-    HPE.restoreSession().then(function () { loadDraft(); paintAddress(); });
 
     HPE.bindActions({
       home: function () { HPE.go('home.html'); },
@@ -202,6 +205,5 @@
     });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('address', { enter: boot });
 })();

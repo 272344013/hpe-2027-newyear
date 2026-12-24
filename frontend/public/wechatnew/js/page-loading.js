@@ -37,6 +37,7 @@
       var pending = null;
       try { pending = window.sessionStorage.getItem('hpe2027_pending_claim'); } catch (e) { /* ignore */ }
       var u = HPE.user();
+      if (HPE.markEntered) HPE.markEntered();
       if (pending === '1' && u && u.openid) {
         try { window.sessionStorage.removeItem('hpe2027_pending_claim'); } catch (e) { /* ignore */ }
         HPE.replace('redpacket.html', { claim: 1 });
@@ -97,6 +98,5 @@
     runLoading();
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('loading', { enter: boot });
 })();

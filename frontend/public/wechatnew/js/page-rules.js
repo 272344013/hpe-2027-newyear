@@ -5,25 +5,21 @@
   var $ = HPE.$;
 
   var from = 'home';
+  var ROOT = document.querySelector('.spa-page[data-spa-page="rules"]');
 
   function paintRules(tab) {
     var a = tab !== 'b';
-    var canvas = $('#b2RulesCanvas');
-    canvas.classList.toggle('is-tall-a', a);
-    canvas.classList.toggle('is-tall-b', !a);
-    $('#b2RulesBg').src = 'images/' + (a ? 'bg-1940.webp' : 'bg-2250.webp');
-    var panel = $('#b2Panel');
-    panel.className = 'b2-p10-panel ' + (a ? 'is-a' : 'is-b');
-    panel.src = 'images/' + (a ? 'panel-rules-a.webp' : 'panel-rules-b.webp');
+    /* 一屏固定画布 + 面板内滚动（同排行榜）：背景/面板/按钮不随内容高度变化，内容只在框内滚动 */
     $('#b2ContentA').hidden = !a;
     $('#b2ContentB').hidden = a;
     $('#b2TabPlay').className = 'b2-btn b2-p10-tab tab-play' + (a ? ' is-on' : ' is-cream');
     $('#b2TabRank').className = 'b2-btn b2-p10-tab tab-rank tab-b' + (a ? ' is-cream' : ' is-on');
     $('#b2TabPlayImg').src = 'images/' + (a ? 'tab-play-on.webp' : 'tab-play-off.webp');
     $('#b2TabRankImg').src = 'images/' + (a ? 'tab-rank-off.webp' : 'tab-rank-on.webp');
-    $('#b2Ok').className = 'b2-btn b2-p10-ok ' + (a ? 'ok-a' : 'ok-b');
-    var scroller = $('.b2-scroll');
+    var scroller = ROOT ? ROOT.querySelector('.b2-scroll') : null;
     if (scroller) scroller.scrollTop = 0;
+    var box = $(a ? '#b2ContentA' : '#b2ContentB');
+    if (box) box.scrollTop = 0;
   }
 
   function back() {
@@ -35,22 +31,24 @@
     HPE.go(map[from] || 'home.html');
   }
 
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     from = HPE.query('from') || 'home';
-    /* 规则页不固定曲目：跟随进入前那一页正在播的曲目续播（core/game-audio 都把当前曲目记在 hpe2027.bgm.pos） */
-    var followTrack = 'home';
-    try {
-      var sv = JSON.parse(window.sessionStorage.getItem('hpe2027.bgm.pos') || 'null');
-      if (sv && sv.t) followTrack = sv.t;
-    } catch (e) { /* ignore */ }
-    if (from === 'play') followTrack = 'play';
+    /* 规则页不固定曲目：跟随进入前正在播的曲目继续（单文档里 HPE.audio.current() 就是当前曲目）
+       局内暂停态过来时会带着 hold，先放开再续播 */
+    var followTrack = HPE.audio.current ? HPE.audio.current() : null;
+    if (HPE.audio.hold) HPE.audio.hold(false);
+    if (from === 'play') followTrack = followTrack || 'play';
+    followTrack = followTrack || 'home';
     HPE.initAudio(followTrack);
     HPE.setupDevLogout();
     HPE.fillNick();
     paintRules(HPE.query('tab') === '2' ? 'b' : 'a');
     HPE.loadStatus();
     HPE.loadRules();
+    if (bound) return;
+    bound = true;
 
     HPE.bindActions({
       'tab-a': function () { paintRules('a'); },
@@ -60,6 +58,5 @@
     }, { 'tab-a': 'tap', 'tab-b': 'tap', 'rules-ok': 'close', home: 'close' });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('rules', { enter: boot });
 })();

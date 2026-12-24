@@ -36,8 +36,9 @@
   var AIR = 0.998;
   var STEP = 1 / 120;
 
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var ROOT = document.querySelector('.spa-page[data-spa-page="game"]');
+  var $ = function (s, r) { return (r || ROOT).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || ROOT).querySelectorAll(s)); };
 
   function lsGet(key) {
     try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -73,7 +74,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261223p';
+  var VER = '20261224b';
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
     try {
@@ -83,6 +84,7 @@
     return false;
   }
   function nav(file, params) {
+    if (window.HPE && window.HPE.nav) { window.HPE.nav(file, params || {}); return; }
     var q = [];
     if (isDev()) q.push('dev=1');
     if (params) {
@@ -223,9 +225,13 @@
       stage.style.setProperty('--game-shift', (shift / 100) + 'rem');
     }
   }
-  window.addEventListener('resize', fitStage);
-  window.addEventListener('orientationchange', function () { setTimeout(fitStage, 160); });
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
+  function fitIfActive() {
+    if (window.HPE && HPE.route && HPE.route() !== 'game') return;
+    fitStage();
+  }
+  window.addEventListener('resize', fitIfActive);
+  window.addEventListener('orientationchange', function () { setTimeout(fitIfActive, 160); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitIfActive);
 
   function toast(msg) {
     toastEl.textContent = msg;
@@ -320,7 +326,6 @@
     nav('home.html');
   }
   function openRules() {
-    GAME_AUDIO.hold();
     nav('rules.html', { tab: 1, from: 'game' });
   }
 
@@ -352,16 +357,19 @@
   /* ------------------------------------------------------------------ *
    *  Boot
    * ------------------------------------------------------------------ */
-  function boot() {
+  function enterGame() {
     fitStage();
-    if (!localStorage.getItem(TOKEN_KEY)) { nav('login.html'); return; }
+    if (!localStorage.getItem(TOKEN_KEY)) { HPE.replace('login.html'); return; }
+    HPE.initAudio();
     function start() {
+      if (HPE.route() !== 'game') return;
       var name = ended() ? 'A02' : 'B01';
       showPage(name);
       state.screen = name;
       paintStartGates();
       GAME_AUDIO.track(name);
     }
+    HPE.loadStatus && HPE.loadStatus();
     loadStatus().then(function () {
       api('/api/h5/me').then(function (u) {
         state.nickname = u.nickname || u.name || state.nickname;
@@ -371,5 +379,5 @@
     }).catch(start);
   }
 
-  boot();
+  HPE.page('game', { enter: enterGame });
 })();

@@ -4,15 +4,18 @@
   var HPE = window.HPE;
   var $ = HPE.$;
 
+  var ROOT = document.querySelector('.spa-page[data-spa-page="redpacket-result"]');
   function paint() {
     var pkt = HPE.packet();
-    HPE.$$('[data-amount]').forEach(function (el) {
+    HPE.$$('[data-amount]', ROOT).forEach(function (el) {
       el.textContent = HPE.money(pkt && pkt.amount ? pkt.amount : '0');
     });
   }
 
   function syncStatus() {
+    if (HPE.route() !== 'redpacket-result') return Promise.resolve();
     return HPE.api('/api/h5/redpacket/status').then(function (st) {
+      if (HPE.route() !== 'redpacket-result') return;
       if (st && st.allocated && st.amount_fen) {
         var old = HPE.packet() || {};
         HPE.setPacket({
@@ -28,6 +31,7 @@
     }).catch(function () { /* ignore */ });
   }
 
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     HPE.initAudio('home');
@@ -37,6 +41,8 @@
     if (!HPE.received()) { HPE.replace('redpacket.html'); return; }
     syncStatus();
     HPE.maybeWxAuth();
+    if (bound) return;
+    bound = true;
 
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) syncStatus();
@@ -49,6 +55,5 @@
     }, { home: 'close', rule: '' });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('redpacket-result', { enter: boot });
 })();

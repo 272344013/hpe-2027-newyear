@@ -36,6 +36,7 @@
     logging = true;
     HPE.api('/api/h5/login', { method: 'POST', body: { eid: emp, email: ml, nickname: nk } }).then(function (d) {
       window.localStorage.setItem(TOKEN_KEY, d.token);
+      if (HPE.markEntered) HPE.markEntered();
       try { window.sessionStorage.removeItem('hpe2027_wxauth_tried'); } catch (e) { /* ignore */ }
       HPE.setUser({
         id: d.user.id, emp: d.user.eid, mail: d.user.email,
@@ -57,10 +58,13 @@
     });
   }
 
+  var bound = false;
   function boot() {
     HPE.initAudio('home');
     HPE.setupDevLogout();
     paintLogin();
+    if (bound) return;
+    bound = true;
 
     var nickInput = $('#b2Nick');
     HPE.on(nickInput, 'input', function () {
@@ -76,6 +80,5 @@
     HPE.bindActions({ login: doLogin }, { login: '' });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('login', { enter: boot });
 })();

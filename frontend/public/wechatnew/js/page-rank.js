@@ -166,6 +166,7 @@
     window.addEventListener('resize', updateRankThumb);
   }
 
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     HPE.initAudio('result');
@@ -173,7 +174,6 @@
     var user = HPE.user() || {};
     state.nickname = user.nick || '好运小羊';
     paintStartGates();
-    bindScroll();
     initLeaderboard();
     HPE.sfx('rank');
 
@@ -182,7 +182,10 @@
       state.nickname = u.nickname || u.name || state.nickname;
       refreshMyScore();
     }).catch(function () { /* ignore */ });
+    if (bound) return;
+    bound = true;
 
+    bindScroll();
     HPE.on($('#c02Home'), 'click', function () { HPE.go('home.html'); });
     HPE.on($('#c02Start'), 'click', function () {
       if (HPE.notStarted() || HPE.ended()) { HPE.go('rules.html', { tab: 1, from: 'rank' }); return; }
@@ -191,6 +194,5 @@
     HPE.on($('#c02Rules'), 'click', function () { HPE.go('rules.html', { tab: 2, from: 'rank' }); });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('rank', { enter: boot });
 })();

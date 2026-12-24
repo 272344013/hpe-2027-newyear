@@ -115,8 +115,7 @@ body.b2-body{
   height:16.72rem;
   min-height:100%;
 }
-.b2-canvas.is-tall-a{height:19.4rem;}
-.b2-canvas.is-tall-b{height:22.5rem;}
+.b2-canvas.is-tall-a,.b2-canvas.is-tall-b{height:100%;}
 
 @media (min-width:768px){
   html.b2-html{font-size:clamp(20px,min(10.6383vw,5.9809vh),100px);}
@@ -645,20 +644,22 @@ body.b2-body{
 
 /* ---------- 11. 10A / 10B 活动规则 ---------- */
 .b2-p10-title{left:1.9rem;top:1.67rem;width:5.39rem;height:1.71rem;}
-.b2-p10-panel{position:absolute;left:0.28rem;width:8.8rem;z-index:3;}
-.b2-p10-panel.is-a{top:2.75rem;height:15.95rem;}
-.b2-p10-panel.is-b{top:2.52rem;height:19.26rem;}
+.b2-p10-panel{position:absolute;left:0.28rem;top:2.75rem;width:8.8rem;height:calc(100% - 4.4rem);z-index:3;}
 .b2-p10-tab{left:1.43rem;top:4.38rem;width:2.76rem;height:0.89rem;}
 .b2-p10-tab.tab-b{left:5.23rem;}
 .b2-p10-tab > .b2-label{font-size:0.36rem;color:var(--b2-ink);}
 .b2-p10-tab.tab-play.is-on > .b2-label{color:var(--b2-cream);}
 .b2-p10-tab.tab-rank.is-on > .b2-label{color:var(--b2-cream);}
-.b2-p10-h{position:absolute;left:1.24rem;font-size:0.39rem;font-weight:700;line-height:1;color:var(--b2-body);z-index:4;}
-.b2-p10-p{position:absolute;left:1.24rem;font-size:0.33rem;line-height:0.44rem;color:var(--b2-body);z-index:4;white-space:normal;margin-top:-0.083rem;}
-.b2-p10-ok{left:3.25rem;width:2.89rem;height:0.99rem;z-index:5;}
+/* 规则文字区：固定在一屏面板内，只有框内滚动（外框、按钮、背景不动） */
+.b2-p10-scroll{position:absolute;left:1.24rem;top:5.62rem;width:7.58rem;bottom:4.5rem;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;z-index:4;padding-top:0.2rem;padding-right:0.2rem;scrollbar-width:thin;scrollbar-color:rgba(120,84,40,.45) transparent;}
+.b2-p10-scroll::-webkit-scrollbar{width:0.12rem;}
+.b2-p10-scroll::-webkit-scrollbar-track{background:rgba(120,84,40,.10);border-radius:0.06rem;}
+.b2-p10-scroll::-webkit-scrollbar-thumb{background:rgba(120,84,40,.45);border-radius:0.06rem;}
+.b2-p10-h{position:static;white-space:normal;font-size:0.39rem;font-weight:700;line-height:0.42rem;color:var(--b2-body);margin:0 0 0.24rem;}
+.b2-p10-p{position:static;white-space:normal;font-size:0.33rem;line-height:0.44rem;color:var(--b2-body);margin:0 0 0.26rem;}
+.b2-p10-scroll > .b2-p10-h:not(:first-child){margin-top:0.26rem;}
+.b2-p10-ok{left:3.25rem;width:2.89rem;height:0.99rem;z-index:5;top:auto;bottom:3.25rem;}
 .b2-p10-ok > .b2-label{font-size:0.42rem;}
-.b2-p10-ok.ok-a{top:16.1rem;}
-.b2-p10-ok.ok-b{top:18.9rem;}
 
 /* ---------- 12. 兼容补充 ---------- */
 @media (max-width:320px){

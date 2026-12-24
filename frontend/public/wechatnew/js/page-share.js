@@ -61,6 +61,7 @@
     }).catch(function () { /* 素材加载失败保留原分层 */ });
   }
 
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     HPE.initAudio('result');
@@ -78,14 +79,15 @@
       composePoster(r);
       HPE.sfx('poster');
     }
+    if (bound) return;
+    bound = true;
 
     HPE.on($('#c03Home'), 'click', function () { HPE.go('home.html'); });
     HPE.on(back, 'click', function () {
-      if (!r) return;
+      if (!loadResult()) return;
       HPE.go('result.html');
     });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('share', { enter: boot });
 })();

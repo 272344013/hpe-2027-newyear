@@ -42,8 +42,10 @@
   var AIR = 0.998;
   var STEP = 1 / 120;
 
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var ROOT = document.querySelector('.spa-page[data-spa-page="play"]');
+  var $ = function (s, r) { return (r || ROOT).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || ROOT).querySelectorAll(s)); };
+  var pageActive = false, loopStarted = false;
 
   function lsGet(key) {
     try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -79,9 +81,8 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261223p';
+  var VER = '20261224b';
   var RESUME_FROM_RULES = false;
-  try { RESUME_FROM_RULES = new URLSearchParams(location.search).get('resume') === '1'; } catch (e) { /* ignore */ }
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
     try {
@@ -91,6 +92,7 @@
     return false;
   }
   function nav(file, params) {
+    if (window.HPE && window.HPE.nav) { window.HPE.nav(file, params || {}); return; }
     var q = [];
     if (isDev()) q.push('dev=1');
     if (params) {
@@ -223,9 +225,13 @@
       stage.style.setProperty('--game-shift', (shift / 100) + 'rem');
     }
   }
-  window.addEventListener('resize', fitStage);
-  window.addEventListener('orientationchange', function () { setTimeout(fitStage, 160); });
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
+  function fitIfActive() {
+    if (!pageActive) return;
+    fitStage();
+  }
+  window.addEventListener('resize', fitIfActive);
+  window.addEventListener('orientationchange', function () { setTimeout(fitIfActive, 160); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitIfActive);
   var toastEl = $('#toast');
   var toastTimer = null;
   /* 音效统一走公共音频模块 */
@@ -488,6 +494,7 @@
     if (!game.loaded) loading.classList.add('show'); else loading.classList.remove('show');
     ensureTokens().then(function () {
       loading.classList.remove('show');
+      if (!pageActive) return;
       game.paused = false;
       GAME_AUDIO.track('B02');
       sfx('start');
@@ -863,6 +870,7 @@
     if (!lastTs) lastTs = ts;
     var delta = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
+    if (!pageActive) { acc = 0; return; }
     var isGame = state.screen === 'B02' || state.screen === 'B03' || state.screen === 'B04' ||
       state.screen === 'B05' || state.screen === 'B07';
     if (!isGame) return;
@@ -915,7 +923,7 @@
   pf.addEventListener('pointerleave', function () { game.dragging = false; });
 
   document.addEventListener('keydown', function (e) {
-    if (state.screen !== 'B02') return;
+    if (!pageActive || state.screen !== 'B02') return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       var d = e.key === 'ArrowLeft' ? -22 : 22;
       var r = radiusOf(currentPendingLevel());
@@ -952,12 +960,13 @@
   }
   function openRules() {
     saveSnapshot();                 /* 先保存当前盘面，返回后按原样继续 */
-    GAME_AUDIO.hold();
+    /* 单文档 SPA：不 hold、不换曲，规则页继续播当前局内曲目；返回后同一首接着响 */
     nav('rules.html', { tab: 1, from: 'play' });
   }
 
   /* 切后台自动暂停：仅局内进行中（已投放且未结束）才暂停并弹暂停层 */
   GAME_AUDIO.onHidden = function () {
+    if (!pageActive) return;
     if (state.screen === 'B02' && !game.ended && game.thrown > 0) {
       game.paused = true;
       setScreen('B03');
@@ -1008,22 +1017,26 @@
   /* ------------------------------------------------------------------ *
    *  Boot
    * ------------------------------------------------------------------ */
-  function boot() {
+  function enterPlay(params) {
+    pageActive = true;
     fitStage();
+    RESUME_FROM_RULES = !!(params && String(params.resume) === '1');
     if (isDev()) {
       var devBtn = $('#devEndGame');
       if (devBtn) devBtn.hidden = false;
     }
-    if (!localStorage.getItem(TOKEN_KEY)) { nav('login.html'); return; }
+    if (!localStorage.getItem(TOKEN_KEY)) { HPE.replace('login.html'); return; }
+    if (window.HPE && HPE.initAudio) HPE.initAudio();
 
     function begin() {
+      if (HPE.route() !== 'play' || !pageActive) return;
       if (ended() || notStarted()) { nav('game.html'); return; }
-      /* 刷新/从规则页回来：有有效快照 → 恢复到暂停层 */
+      /* 从规则页回来 / 有有效快照：恢复到暂停层或直接续玩 */
       if (snapshotValid()) {
         ensureTokens().then(function () {
+          if (HPE.route() !== 'play' || !pageActive) return;
           if (restoreSnapshot()) {
             $('#gameLoading').classList.remove('show');
-            /* 从规则页返回：直接继续游戏，不再停在暂停弹窗 */
             if (RESUME_FROM_RULES) { game.paused = false; setScreen('B02'); }
             else setScreen('B03');
           } else {
@@ -1043,8 +1056,14 @@
       }).catch(begin);
     }).catch(begin);
 
-    requestAnimationFrame(loop);
+    if (!loopStarted) { loopStarted = true; requestAnimationFrame(loop); }
+  }
+  function leavePlay() {
+    pageActive = false;
+    game.paused = true;
+    game.dragging = false;
+    acc = 0;
   }
 
-  boot();
+  HPE.page('play', { enter: enterPlay, leave: leavePlay });
 })();

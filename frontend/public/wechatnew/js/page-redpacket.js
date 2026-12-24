@@ -9,6 +9,7 @@
   var receiving = false;
   var redpackSt = null;
   var receivedPollTimer = null;
+  var ROOT = document.querySelector('.spa-page[data-spa-page="redpacket"]');
 
   function claimExpired() { return !!(redpackSt && redpackSt.claim_expired); }
   function claimBlocked() {
@@ -24,13 +25,13 @@
 
   function paintWhen() {
     var received = HPE.received();
-    $$('[data-when]').forEach(function (el) {
+    $$('[data-when]', ROOT).forEach(function (el) {
       var key = el.getAttribute('data-when');
       var show = (key === 'claimed' || key === 'claimed-result') ? received : (key === 'unclaimed' ? !received : true);
       if (show) el.removeAttribute('hidden'); else el.setAttribute('hidden', 'hidden');
     });
     var pkt = HPE.packet();
-    $$('[data-amount]').forEach(function (el) {
+    $$('[data-amount]', ROOT).forEach(function (el) {
       el.textContent = HPE.money(pkt && pkt.amount ? pkt.amount : '0');
     });
     var blocked = claimBlocked();
@@ -184,7 +185,7 @@
 
   /* 回到前台 / 从微信收款页返回：跳过节流立刻查一次，已到账直接进结果页 */
   function refreshOnVisible() {
-    if (document.hidden) return;
+    if (document.hidden || HPE.route() !== 'redpacket') return;
     loadRedpackStatus(true).then(function (st) {
       if (!st || !st.received) return;
       if (receivedPollTimer) { window.clearInterval(receivedPollTimer); receivedPollTimer = null; }
@@ -192,6 +193,7 @@
     });
   }
 
+  var bound = false;
   function boot() {
     if (!HPE.requireLogin()) return;
     HPE.initAudio('home');
@@ -199,6 +201,8 @@
     HPE.fillNick();
     loadRedpackStatus();
     HPE.maybeWxAuth();
+    if (bound) { checkClaimParam(); return; }
+    bound = true;
 
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshOnVisible(); }, false);
     window.addEventListener('pageshow', function () { refreshOnVisible(); }, false);
@@ -218,18 +222,22 @@
       receive: receivePacket,
       'amount-close': function () { closeAmountSheet(); HPE.go('redpacket.html'); }
     }, { home: 'close', claim: '', rule: '', 'amount-close': 'close', receive: '' });
-
-    /* 授权兜底回来：自动继续领取 */
-    if (HPE.query('claim') === '1') {
-      var u = HPE.user();
-      if (u && u.openid) {
-        window.setTimeout(function () {
-          withRedpackStatus(function () { claimPacket(); });
-        }, 600);
-      }
+    checkClaimParam();
+  }
+  /* 授权兜底回来：自动继续领取 */
+  function checkClaimParam() {
+    if (HPE.query('claim') !== '1') return;
+    var u = HPE.user();
+    if (u && u.openid) {
+      window.setTimeout(function () {
+        if (HPE.route() !== 'redpacket') return;
+        withRedpackStatus(function () { claimPacket(); });
+      }, 600);
     }
   }
+  function leave() {
+    if (receivedPollTimer) { window.clearInterval(receivedPollTimer); receivedPollTimer = null; }
+  }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, false);
-  else boot();
+  HPE.page('redpacket', { enter: boot, leave: leave });
 })();
