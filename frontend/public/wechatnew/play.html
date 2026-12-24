@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<title>2027 HPE 新年活动</title>
+<link rel="stylesheet" href="css/style.css?v=20261223i">
+<script>
+  /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起 */
+  (function () {
+    function hideBar() {
+      try {
+        if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+        if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+      } catch (e) { /* ignore */ }
+    }
+    hideBar();
+    document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+    window.addEventListener('load', hideBar);
+    window.addEventListener('pageshow', hideBar);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+    [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+  })();
+</script>
+</head>
+<body data-page="play">
+<!-- 资源加载中遮罩 -->
+<div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:transparent;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
+  <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">加载中…</div>
+</div>
+<div id="viewport">
+  <div id="stage" class="game-mode">
+    <img class="stage-bg" src="images/background.webp" alt="">
+
+    <!-- ============ B02 游戏进行中（含暂停/重开/返回确认弹窗） ============ -->
+    <section class="page active" id="page-GAME" data-state="B02">
+      <div class="home-top btn btn-cream" id="gameHome">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="home-top-icon" src="images/icon-home.webp" alt="">
+        <span class="home-top-text">返回首页</span>
+      </div>
+
+      <div class="score-block">
+        <div class="txt cream score-label">本局积分</div>
+        <div class="txt cream score-value" id="gameScore">0</div>
+        <div class="txt cream score-best" id="gameBest">个人最佳 0</div>
+      </div>
+
+      <div class="round-btn" id="gamePause">
+        <img class="round-base" src="images/button-round.webp" alt="">
+        <img class="round-icon icon-pause" src="images/icon-pause.webp" alt="">
+      </div>
+      <div class="round-btn" id="gameHelp">
+        <img class="round-base" src="images/button-round.webp" alt="">
+        <img class="round-icon icon-help" src="images/icon-help.webp" alt="">
+      </div>
+
+      <img class="board" src="images/board.webp" alt="">
+
+      <div class="warning-line"></div>
+
+      <canvas id="gameCanvas" width="940" height="1672"></canvas>
+      <div class="playfield" id="playfield"></div>
+
+      <div class="txt cream drop-hint">左右移动<br>松手投放</div>
+
+      <div class="btn btn-cream shuffle-btn" id="shuffleBtn">
+        <img class="btn-base" src="images/button-cream.webp" alt="">
+        <img class="shuffle-icon" src="images/icon-shuffle.webp" alt="">
+        <span class="btn-label shuffle-label" id="shuffleLabel">重新排列 3/3</span>
+      </div>
+
+      <div class="dev-end-btn" id="devEndGame" hidden>结束游戏（测试）</div>
+
+      <div class="game-loading" id="gameLoading"><span>好运加载中…</span></div>
+
+      <!-- 暂停 -->
+      <div class="modal-layer" id="modal-pause">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <div class="txt ink modal-title">游戏已暂停</div>
+        <div class="txt ink modal-body modal-body-2">休息一下，好运稍后继续<br>暂停期间不会投放或合成</div>
+        <div class="btn btn-cream modal-btn mb-left" data-act="pause-restart">
+          <img class="btn-base" src="images/button-cream.webp" alt="">
+          <span class="btn-label">重新开始</span>
+        </div>
+        <div class="btn btn-red modal-btn mb-right" data-act="pause-resume">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">继续游戏</span>
+        </div>
+        </div>
+        <div class="pause-rules-hotspot" id="pauseRules" role="button" aria-label="查看活动规则"></div>
+        <div class="pause-home-hotspot" id="pauseHome" role="button" aria-label="返回首页"></div>
+      </div>
+
+      <!-- 重新开始确认 -->
+      <div class="modal-layer" id="modal-restart">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <img class="modal-icon" src="images/icon-shuffle.webp" alt="">
+        <div class="txt ink modal-title">重新开始？</div>
+        <div class="txt ink modal-body modal-body-wide">本局尚未完成<br>重新开始将不保留本局成绩</div>
+        <div class="btn btn-cream modal-btn mb-left" data-act="restart-cancel">
+          <img class="btn-base" src="images/button-cream.webp" alt="">
+          <span class="btn-label">继续本局</span>
+        </div>
+        <div class="btn btn-red modal-btn mb-right" data-act="restart-confirm">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">重新开始</span>
+        </div>
+        </div>
+      </div>
+
+      <!-- 返回首页确认 -->
+      <div class="modal-layer" id="modal-home">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <div class="txt ink modal-title">返回首页？</div>
+        <div class="txt ink modal-body modal-body-2">本局尚未完成<br>离开后将不保留本局成绩</div>
+        <div class="btn btn-cream modal-btn mb-left" data-act="home-cancel">
+          <img class="btn-base" src="images/button-cream.webp" alt="">
+          <span class="btn-label">继续本局</span>
+        </div>
+        <div class="btn btn-red modal-btn mb-right" data-act="home-confirm">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">返回首页</span>
+        </div>
+        </div>
+      </div>
+
+      <!-- 本局挑战完成 -->
+      <div class="modal-layer" id="modal-complete">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <div class="txt ink modal-title">本局挑战完成</div>
+        <div class="txt ink modal-body modal-body-wide">福气满满，好运已装满！<br>看看这次收获了多少好运</div>
+        <div class="btn btn-red modal-btn mb-single" data-act="complete-result">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">查看成绩</span>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 背景音乐开关 -->
+    <div class="gm-mute" id="gmMute" role="button" aria-label="背景音乐开关">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="gm-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+<script src="js/game-audio.js?v=20261223i"></script>
+<script src="js/play.js?v=20261223i"></script>
+<script>
+(function () {
+  var mask = document.getElementById('resMask');
+  if (!mask) return;
+  var closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    mask.style.opacity = '0';
+    mask.style.pointerEvents = 'none';
+    window.setTimeout(function () { if (mask.parentNode) mask.parentNode.removeChild(mask); }, 400);
+  }
+  if (document.readyState === 'complete') window.setTimeout(close, 120);
+  else window.addEventListener('load', function () { window.setTimeout(close, 120); });
+  window.setTimeout(close, 15000);
+})();
+</script>
+</body>
+</html>

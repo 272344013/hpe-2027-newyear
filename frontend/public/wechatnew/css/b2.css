@@ -66,11 +66,11 @@ body.b2-body{
   padding-bottom:env(safe-area-inset-bottom,0rem);
   background:
     -webkit-linear-gradient(rgba(1,52,40,.62),rgba(1,52,40,.62)),
-    url(../images/b2/bg-1672.webp) center center / cover no-repeat,
+    url(../images/bg-1672.webp) center center / cover no-repeat,
     #046b52;
   background:
     linear-gradient(rgba(1,52,40,.62),rgba(1,52,40,.62)),
-    url(../images/b2/bg-1672.webp) center center / cover no-repeat,
+    url(../images/bg-1672.webp) center center / cover no-repeat,
     #046b52;
   overflow:hidden;
 }
@@ -448,6 +448,8 @@ body.b2-body{
 .b2-p04-art{position:absolute;left:0.26rem;top:1.52rem;width:3.29rem;height:3.44rem;z-index:2;}
 .b2-p04-title{left:3.86rem;top:2.23rem;width:4.87rem;height:1.5rem;}
 .b2-p04-note{top:4.01rem;font-size:0.38rem;color:var(--b2-cream);}
+/* 副标题与「收件信息」标题图中心对齐（标题图 left 3.86 + width 4.87/2 = 6.295rem） */
+.b2-t.b2-p04-note{left:1.595rem;}
 .b2-p04-panel{position:absolute;left:0.15rem;top:4.59rem;width:8.98rem;height:8.44rem;z-index:3;}
 .b2-p04-input{position:absolute;left:3.45rem;width:4.94rem;z-index:4;}
 .b2-p04-input.i1{top:5.52rem;height:1.43rem;}

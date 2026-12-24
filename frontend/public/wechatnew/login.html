@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="b2-html">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>2027 HPE 新年活动</title>
+<link rel="stylesheet" href="css/b2.css?v=20261223i">
+<script>
+  (function () {
+    function hideBar() {
+      try {
+        if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+        if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+      } catch (e) { /* ignore */ }
+    }
+    hideBar();
+    document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+    window.addEventListener('load', hideBar);
+    window.addEventListener('pageshow', hideBar);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+    [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+  })();
+</script>
+</head>
+<body class="b2-body b2-app" data-page="login" data-track="home">
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+    <!-- 员工登录页 -->
+    <section class="b2-page is-active" data-screen="02">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+          <img class="b2-logo b2-p02-logo" src="images/hpe-logo.png" alt="HPE">
+
+          <img class="b2-art b2-p02-title" src="images/title-02.webp" alt="喜气洋洋 福运满堂">
+          <img class="b2-p02-art" src="images/art-login.webp" alt="">
+
+          <img class="b2-p02-panel" src="images/panel-login.webp" alt="">
+          <img class="b2-p02-input i1" src="images/input-lg.webp" alt="">
+          <img class="b2-p02-input i2" src="images/input-lg.webp" alt="">
+          <img class="b2-p02-input i3" src="images/input-lg.webp" alt="">
+
+          <div class="b2-t b2-p02-label l1">员工号</div>
+          <div class="b2-t b2-p02-label l2">邮箱</div>
+          <div class="b2-t b2-p02-label l3">昵称</div>
+
+          <input class="b2-field b2-p02-field f1" id="b2Staff" type="text" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" maxlength="16" placeholder="请输入员工号">
+          <input class="b2-field b2-p02-field f2" id="b2Mail" type="email" inputmode="email" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" placeholder="请输入匹配邮箱">
+          <input class="b2-field b2-p02-field f3" id="b2Nick" type="text" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" maxlength="16" placeholder="请输入昵称">
+
+          <div class="b2-t b2-p02-tip">16 字符以内</div>
+
+          <div class="b2-btn b2-p02-login" data-act="login">
+            <img src="images/btn-login.webp" alt="">
+            <span class="b2-label">登录</span>
+          </div>
+
+          <div class="b2-t is-cream is-bold is-center b2-p02-foot">仅限中国大陆正式员工<br>请使用本人信息登录</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+<script src="js/core.js?v=20261223i"></script>
+<script src="js/page-login.js?v=20261223i"></script>
+</body>
+</html>

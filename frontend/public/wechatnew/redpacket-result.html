@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="b2-html">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>2027 HPE 新年活动</title>
+<link rel="stylesheet" href="css/b2.css?v=20261223i">
+<script>
+  (function () {
+    function hideBar() {
+      try {
+        if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+        if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+      } catch (e) { /* ignore */ }
+    }
+    hideBar();
+    document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+    window.addEventListener('load', hideBar);
+    window.addEventListener('pageshow', hideBar);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+    [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+  })();
+</script>
+</head>
+<body class="b2-body b2-app" data-page="redpacket-result" data-track="result">
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+    <!-- 红包发放结果 -->
+    <section class="b2-page is-active" data-screen="08">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+
+          <img class="b2-art b2-p08-title" src="images/title-sent.webp" alt="红包已发放">
+          <div class="b2-t is-cream is-bold is-center b2-p08-amount">你已获得 <span data-amount>16.88</span> 元红包</div>
+          <img class="b2-p08-art" src="images/art-result.webp" alt="">
+
+          <div class="b2-btn is-gray b2-p08-claimed" data-when="claimed-result" data-act="claimed-tip">
+            <img src="images/btn-claimed-08.webp" alt="">
+            <span class="b2-label">已领取</span>
+          </div>
+
+          <div class="b2-link b2-p08-link-rule" data-act="rule">领取规则</div>
+
+          <div class="b2-btn is-cream b2-top-btn" data-act="home">
+            <img src="images/btn-home.webp" alt="">
+            <img class="b2-icon" src="images/icon-home-b2.webp" alt="">
+            <span class="b2-label">返回首页</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+<script src="js/core.js?v=20261223i"></script>
+<script src="js/page-redpacket-result.js?v=20261223i"></script>
+</body>
+</html>

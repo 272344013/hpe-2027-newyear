@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="b2-html">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>2027 HPE 新年活动</title>
+<link rel="stylesheet" href="css/b2.css?v=20261223i">
+<script>
+  (function () {
+    function hideBar() {
+      try {
+        if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+        if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+      } catch (e) { /* ignore */ }
+    }
+    hideBar();
+    document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+    window.addEventListener('load', hideBar);
+    window.addEventListener('pageshow', hideBar);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+    [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+  })();
+</script>
+</head>
+<body class="b2-body b2-app" data-page="address" data-track="home">
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+
+    <!-- 收件信息 -->
+    <section class="b2-page is-active" data-screen="04">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+
+          <img class="b2-p04-art" src="images/art-form.webp" alt="">
+          <img class="b2-art b2-p04-title" src="images/title-profile.webp" alt="收件信息">
+          <div class="b2-t is-cream b2-p04-note is-center">用于实物奖品寄送</div>
+
+          <div class="b2-btn is-cream b2-top-btn" data-act="home">
+            <img src="images/btn-home.webp" alt="">
+            <img class="b2-icon" src="images/icon-home-b2.webp" alt="">
+            <span class="b2-label">返回首页</span>
+          </div>
+
+          <img class="b2-p04-panel" src="images/panel-form.webp" alt="">
+          <img class="b2-p04-input i1" src="images/input-md.webp" alt="">
+          <img class="b2-p04-input i2" src="images/input-md.webp" alt="">
+          <img class="b2-p04-input i3" src="images/input-md.webp" alt="">
+          <img class="b2-p04-input i4" src="images/input-area.webp" alt="">
+
+          <div class="b2-t b2-p04-label l1">收件人姓名</div>
+          <div class="b2-t b2-p04-label l2">手机号码</div>
+          <div class="b2-t b2-p04-label l3">所在地区</div>
+          <div class="b2-t b2-p04-label l4">详细地址</div>
+
+          <input class="b2-field b2-p04-field f1" id="b2Name" type="text" autocomplete="off" placeholder="请输入姓名">
+          <input class="b2-field b2-p04-field f2" id="b2Phone" type="tel" inputmode="numeric" autocomplete="off"
+                 maxlength="11" placeholder="请输入手机号码">
+
+          <div class="b2-p04-area" id="b2AreaText" data-act="area">请选择省 / 市 / 区</div>
+          <img class="b2-p04-chevron" src="images/icon-chevron.webp" alt="">
+
+          <textarea class="b2-field b2-p04-field f4" id="b2Detail" rows="3"
+                    autocomplete="off" placeholder="街道、门牌号等"></textarea>
+
+          <div class="b2-p04-agree" data-act="agree">
+            <span class="b2-p04-check">
+              <img id="b2CheckOff" src="images/checkbox-off.webp" alt="未勾选">
+              <img id="b2CheckOn" src="images/checkbox-on.webp" alt="已勾选" hidden>
+            </span>
+            <span class="b2-p04-agree-text">我已阅读并知晓<span class="b2-u" data-act="notice">填写须知</span></span>
+          </div>
+
+          <div class="b2-btn is-disabled b2-p04-save" data-act="save" data-when="unagreed">
+            <img src="images/btn-save-disabled.webp" alt="">
+            <span class="b2-label">保存信息</span>
+          </div>
+          <div class="b2-btn b2-p04-save" data-act="save" data-when="agreed" hidden>
+            <img src="images/btn-save-on.webp" alt="">
+            <span class="b2-label">保存信息</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 选择地区弹层 -->
+    <div class="b2-sheet" id="b2SheetArea">
+      <div class="b2-sheet-mask is-area"></div>
+      <img class="b2-area-panel" src="images/dlg-area.webp" alt="">
+      <div class="b2-link b2-area-cancel" data-act="area-cancel">取消</div>
+      <div class="b2-t is-bold is-center b2-area-title">选择地区</div>
+      <div class="b2-link b2-area-ok" data-act="area-ok">确定</div>
+      <div class="b2-t b2-area-head h1">省 / 直辖市</div>
+      <div class="b2-t b2-area-head h2">城市</div>
+      <div class="b2-t b2-area-head h3">区 / 县</div>
+      <div class="b2-area-divider"></div>
+      <div class="b2-area-cols">
+        <div class="b2-area-col" id="b2ProvList"></div>
+        <div class="b2-area-col" id="b2CityList"></div>
+        <div class="b2-area-col" id="b2DistList"></div>
+      </div>
+    </div>
+
+    <!-- 填写须知弹层 -->
+    <div class="b2-sheet" id="b2SheetNotice">
+      <div class="b2-sheet-mask is-area"></div>
+      <img class="b2-notice-panel" src="images/dlg-notice.webp" alt="">
+      <div class="b2-t is-bold is-center b2-notice-title">填写须知</div>
+      <div class="b2-close b2-notice-close" data-act="notice-close" role="button" aria-label="关闭"><img src="images/icon-close-notice.webp" alt=""></div>
+
+      <div class="b2-notice-marker m1"></div>
+      <div class="b2-notice-h h1">请准确填写</div>
+      <div class="b2-notice-p p1">请填写收件人姓名和手机号。<br>请提供完整的收件地址。</div>
+
+      <div class="b2-notice-marker m2"></div>
+      <div class="b2-notice-h h2">信息使用与保护</div>
+      <div class="b2-notice-p p2">所填信息仅用于寄送新年活动礼品。<br>仅在寄送需要时与您联系。</div>
+
+      <div class="b2-notice-marker m3"></div>
+      <div class="b2-notice-h h3">保留与删除</div>
+      <div class="b2-notice-p p3">信息保留至礼品寄送及相关处理完成。<br>此后将删除信息或进行匿名化处理。<br>法律法规要求保留的信息除外。</div>
+
+      <div class="b2-link is-bold b2-notice-privacy" data-act="privacy">查看《HPE 隐私声明》 ↗</div>
+
+      <div class="b2-btn b2-notice-ok" data-act="notice-close">
+        <img src="images/btn-notice-ok.webp" alt="">
+        <span class="b2-label">知道了，继续填写</span>
+      </div>
+    </div>
+
+    <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor"/>
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>
+        <line class="b2-mute-slash" x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+<script src="js/china-area.js?v=20261217w"></script>
+<script src="js/core.js?v=20261223i"></script>
+<script src="js/page-address.js?v=20261223i"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="b2-html">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>2027 HPE 新年活动</title>
+<link rel="stylesheet" href="css/b2.css?v=20261223i">
+<script>
+  /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起 */
+  (function () {
+    function hideBar() {
+      try {
+        if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+        if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+      } catch (e) { /* ignore */ }
+    }
+    hideBar();
+    document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+    window.addEventListener('load', hideBar);
+    window.addEventListener('pageshow', hideBar);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+    [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+  })();
+</script>
+</head>
+<body class="b2-body b2-app" data-page="loading" data-track="home">
+<div id="resMask" aria-hidden="true" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:transparent;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease;-webkit-transition:opacity .35s ease;">
+  <div style="padding:10px 24px;border-radius:22px;background:rgba(255,255,255,.82);color:#666;font-size:15px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08);">加载中…</div>
+</div>
+<div class="b2-viewport">
+  <div class="b2-stage" id="b2Stage">
+    <!-- 加载页 -->
+    <section class="b2-page is-active" data-screen="01">
+      <div class="b2-scroll">
+        <div class="b2-canvas">
+          <img class="b2-bg" src="images/bg-1672.webp" alt="">
+          <img class="b2-decor-left" src="images/decor-left-b2.webp" alt="">
+          <img class="b2-decor-right" src="images/decor-right.webp" alt="">
+          <img class="b2-decor-bottom" src="images/decor-bottom-b2.webp" alt="">
+          <img class="b2-logo b2-p01-logo" src="images/hpe-logo.png" alt="HPE">
+
+          <img class="b2-art b2-p01-title" src="images/title-01.webp" alt="喜气洋洋 福运满堂">
+          <img class="b2-p01-sheep" src="images/sheep-fu-big.webp" alt="">
+
+          <div class="b2-t is-cream is-bold is-center b2-p01-slogan">好运正在集合…</div>
+
+          <img class="b2-p01-track" src="images/loading-track.webp" alt="">
+          <div class="b2-p01-fill" id="b2Fill"><img src="images/loading-fill.webp" alt=""></div>
+
+          <div class="b2-t is-cream is-center b2-p01-pct" id="b2Pct">加载中 0%</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="b2-toast" id="b2Toast"></div>
+  </div>
+</div>
+<script src="js/core.js?v=20261223i"></script>
+<script src="js/page-loading.js?v=20261223i"></script>
+<script>
+(function () {
+  var mask = document.getElementById('resMask');
+  if (!mask) return;
+  var closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    mask.style.opacity = '0';
+    mask.style.pointerEvents = 'none';
+    window.setTimeout(function () { if (mask.parentNode) mask.parentNode.removeChild(mask); }, 400);
+  }
+  if (document.readyState === 'complete') window.setTimeout(close, 120);
+  else window.addEventListener('load', function () { window.setTimeout(close, 120); });
+  window.setTimeout(close, 15000);
+})();
+</script>
+</body>
+</html>

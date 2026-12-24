@@ -193,9 +193,10 @@ def _status_dict(record: RedPacket | None, user: H5User, db: Session) -> dict:
 
 
 @router.get("/status")
-def status(user: H5User = Depends(get_current_user), db: Session = Depends(get_db)):
+def status(force: bool = False, user: H5User = Depends(get_current_user), db: Session = Depends(get_db)):
     record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
-    record = sync_wx_status(record, db)
+    # force=1：H5 从微信收款页返回/回到前台时跳过节流，立刻查一次微信真实状态
+    record = sync_wx_status(record, db, force=force)
     return _status_dict(record, user, db)
 
 
