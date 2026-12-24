@@ -63,7 +63,7 @@ body.b2-body{
   -webkit-justify-content:center;
   justify-content:center;
   padding-top:env(safe-area-inset-top,0rem);
-  padding-bottom:env(safe-area-inset-bottom,0rem);
+  padding-bottom:0;
   background:
     -webkit-linear-gradient(rgba(1,52,40,.62),rgba(1,52,40,.62)),
     url(../images/bg-1672.webp) center center / cover no-repeat,

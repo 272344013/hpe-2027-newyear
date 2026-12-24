@@ -77,7 +77,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261223i';
+  var VER = '20261223j';
   var RESUME_FROM_RULES = false;
   try { RESUME_FROM_RULES = new URLSearchParams(location.search).get('resume') === '1'; } catch (e) { /* ignore */ }
   var RESULT_KEY = 'hpe2027_game_result';

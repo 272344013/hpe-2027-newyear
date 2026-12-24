@@ -31,7 +31,7 @@ img{display:block;border:0;}
   height:100vh;height:100dvh;
   display:flex;align-items:center;justify-content:center;
   padding-top:env(safe-area-inset-top,0rem);
-  padding-bottom:env(safe-area-inset-bottom,0rem);
+  padding-bottom:0;
   background:
     linear-gradient(rgba(1,52,40,.62),rgba(1,52,40,.62)),
     url(../images/background.webp) center center / cover no-repeat,
