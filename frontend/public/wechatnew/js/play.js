@@ -46,6 +46,7 @@
   var $ = function (s, r) { return (r || ROOT).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || ROOT).querySelectorAll(s)); };
   var pageActive = false, loopStarted = false;
+  var SHUFFLE_SIM = false;   /* 重排同步模拟中：屏蔽合成与越线结束判定 */
 
   function lsGet(key) {
     try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -81,7 +82,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261224c';
+  var VER = '20261224g';
   var RESUME_FROM_RULES = false;
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
@@ -608,7 +609,7 @@
         var minDist = A.r + B.r;
         if (dist >= minDist) continue;
 
-        if (A.level === B.level && A.level < 8 && !A.merged && !B.merged && A.age > 0.03 && B.age > 0.03) {
+        if (!SHUFFLE_SIM && A.level === B.level && A.level < 8 && !A.merged && !B.merged && A.age > 0.03 && B.age > 0.03) {
           A.merged = B.merged = true;
           A.dead = B.dead = true;
           var nx2 = dx || 0.01, ny2 = dy || 0.01;
@@ -711,7 +712,7 @@
      ② 盘面上所有羊都已静止（无运动中的羊）
      ③ 有羊越线，且该状态连续保持 0.5 秒 */
   function checkOverflow(dt) {
-    if (game.paused || game.ended) return;
+    if (game.paused || game.ended || SHUFFLE_SIM) return;
     var allStill = true, over = false, t = dt || 0;
     for (var i = 0; i < game.bodies.length; i++) {
       var b = game.bodies[i];
@@ -805,28 +806,111 @@
     });
   }
 
+  /* 重排：把盘面所有元素重新"投放"一遍，用现有物理引擎同步跑完落地堆叠，
+     直到全部元素稳定落在警戒线（WORLD.warning）下方。不产生新合成、不触发越线结束。 */
+  function shuffleMinTop(list) {
+    var m = Infinity;
+    for (var i = 0; i < list.length; i++) m = Math.min(m, list[i].y - list[i].r);
+    return m;
+  }
+  function shuffleSimOnce(order) {
+    var savedBodies = game.bodies.slice();
+    var savedPaused = game.paused, savedAge = game.age, savedCooldown = game.cooldown, savedOverflow = game.overflow;
+    SHUFFLE_SIM = true;
+    try {
+      var placed = [];
+      var ok = true;
+      var gap = 4;   /* 警戒线安全余量 */
+      for (var i = 0; i < order.length; i++) {
+        var b = order[i];
+        var r = radiusOf(b.level);
+        b.mul = 1; b.r = r;
+        var span = Math.max(0, (WORLD.right - WORLD.left) - r * 2);
+        b.x = WORLD.left + r + Math.random() * span;
+        b.y = WORLD.warning - 16 - r;
+        b.vx = 0; b.vy = 0; b.av = 0;
+        b.angle = (Math.random() - 0.5) * 0.5;
+        b.age = 2; b.dead = false; b.merged = false; b.fresh = false; b.landed = true;
+        placed.push(b);
+        game.bodies = placed.slice();
+        for (var s = 0; s < 220; s++) advance(STEP);
+        if (shuffleMinTop(placed) < WORLD.warning + gap) { ok = false; break; }
+      }
+      if (ok) {
+        for (var s2 = 0; s2 < 320; s2++) advance(STEP);
+        ok = placed.length === savedBodies.length && shuffleMinTop(placed) >= WORLD.warning + gap;
+      }
+      if (!ok) { game.bodies = savedBodies; return null; }
+      for (var j = 0; j < placed.length; j++) {
+        var pb = placed[j];
+        pb.vx = 0; pb.vy = 0; pb.av = 0;
+        pb.stillX = pb.x; pb.stillY = pb.y; pb.stillT = 0;
+        constrainBody(pb);
+      }
+      game.bodies = placed;
+      return placed;
+    } finally {
+      SHUFFLE_SIM = false;
+      game.paused = savedPaused;
+      game.age = savedAge;
+      game.cooldown = savedCooldown;
+      game.overflow = savedOverflow;
+    }
+  }
+
   function shuffleBoard() {
     if (game.paused || game.ended) return;
     if (game.shuffleLeft <= 0) { toast('本局重排次数已用完'); return; }
     if (game.bodies.length < 2) { toast('元素不足，重排未成功，次数未扣除'); return; }
-    // 预演：先算目标位置，确认盘面确实发生变化才算成功；否则不扣次数
-    var xs = game.bodies.map(function (b) { return b.x; });
-    var origin = xs.slice();
-    for (var i = xs.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = xs[i]; xs[i] = xs[j]; xs[j] = t;
-    }
-    var changed = xs.some(function (x, idx) { return Math.abs(x - origin[idx]) > 4; });
-    if (!changed) { toast('重排未成功，次数未扣除'); return; }
-    game.shuffleLeft--;
-    game.bodies.forEach(function (b, idx) {
-      b.x = Math.max(WORLD.left + b.r, Math.min(WORLD.right - b.r, xs[idx]));
-      b.vx += (Math.random() - 0.5) * 220;
-      b.vy -= 60;
-      b.av += (Math.random() - 0.5) * 4;
+    var orig = game.bodies.map(function (b) {
+      return { b: b, x: b.x, y: b.y, r: b.r, mul: b.mul, angle: b.angle, vx: b.vx, vy: b.vy };
     });
+    function restoreOrig() {
+      game.bodies = orig.map(function (o) { return o.b; });
+      orig.forEach(function (o) {
+        o.b.x = o.x; o.b.y = o.y; o.b.r = o.r; o.b.mul = o.mul;
+        o.b.angle = o.angle; o.b.vx = o.vx; o.b.vy = o.vy;
+      });
+    }
+    function origOf(body) {
+      for (var i = 0; i < orig.length; i++) if (orig[i].b === body) return orig[i];
+      return null;
+    }
+    function isMoved(list) {
+      return list.some(function (p) {
+        var o = origOf(p);
+        return !o || Math.abs(p.x - o.x) > 6 || Math.abs(p.y - o.y) > 6;
+      });
+    }
+    /* 候选投放顺序：先按半径从大到小（最紧凑），再试随机顺序 */
+    var result = null;
+    var base = game.bodies.slice();
+    for (var attempt = 0; attempt < 10 && !result; attempt++) {
+      var order = base.slice();
+      if (attempt === 0) {
+        order.sort(function (a, c) { return radiusOf(c.level) - radiusOf(a.level) || Math.random() - 0.5; });
+      } else {
+        for (var k = order.length - 1; k > 0; k--) {
+          var t = Math.floor(Math.random() * (k + 1));
+          var tmp = order[k]; order[k] = order[t]; order[t] = tmp;
+        }
+      }
+      var sim = shuffleSimOnce(order);
+      if (!sim) continue;
+      if (!isMoved(sim)) { restoreOrig(); continue; }
+      result = sim;
+    }
+    if (!result) {
+      restoreOrig();
+      game.overflow = 0;
+      toast('重排未成功，次数未扣除');
+      return;
+    }
+    game.shuffleLeft--;
+    game.overflow = 0;
     sfx('shuffle');
     updateHud();
+    saveSnapshot();
   }
   /* ------------------------------------------------------------------ *
    *  Canvas rendering

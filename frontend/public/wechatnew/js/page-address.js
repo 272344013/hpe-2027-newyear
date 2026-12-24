@@ -201,7 +201,7 @@
       },
       save: saveAddress
     }, {
-      home: 'close', area: '', notice: '', 'notice-close': 'close', 'area-cancel': 'close', 'area-ok': 'ok', save: ''
+      home: 'close', area: '', notice: '', 'notice-close': 'close', privacy: '', 'area-cancel': 'close', 'area-ok': 'ok', save: ''
     });
   }
 

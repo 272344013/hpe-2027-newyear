@@ -572,8 +572,8 @@ body.b2-body{
 .b2-notice-p.p1{top:6.54rem;width:5.3rem;line-height:0.46rem;margin-top:-0.093rem;}
 .b2-notice-p.p2{top:8.31rem;width:5.6rem;line-height:0.45rem;}
 .b2-notice-p.p3{top:10.09rem;width:5.7rem;line-height:0.44rem;margin-top:-0.083rem;}
-.b2-notice-privacy{left:0;width:9.4rem;top:11.9rem;font-size:0.36rem;font-weight:700;color:var(--b2-body);text-align:center;}
-.b2-notice-privacy::after{bottom:-0.09rem;height:0.02rem;}
+.b2-notice-privacy{left:0;width:9.4rem;top:11.9rem;font-size:0.36rem;font-weight:700;color:var(--b2-body);text-align:center;text-decoration:underline;-webkit-text-decoration:underline;text-underline-offset:0.1rem;-webkit-text-underline-offset:0.1rem;}
+.b2-notice-privacy::after{content:none;}
 .b2-notice-ok{left:2.65rem;top:12.6rem;width:4.08rem;height:0.91rem;z-index:5;}
 .b2-notice-ok > .b2-label{font-size:0.4rem;}
 
