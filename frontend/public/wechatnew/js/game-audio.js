@@ -43,6 +43,35 @@
   var playGen = 0;              /* 播放代次：每次停/切/重建都递增，异步解码回调只认最新代次，避免重复建声源 */
   var restoreTimer = 0;         /* 恢复定时器：同一轮恢复只允许一条定时重试 */
   var lastAt = {}, sfxWaiting = 0, playCount = {}, muted = readMuted();
+  var curOffset = 0, curStartAt = 0, posTimer = 0;
+
+  /* 多页面拆分后每页都是新 AudioContext：与 core.js 共用同一份位置记录，新页面接着播而不是从头开始 */
+  var KEY_POS = 'hpe2027.bgm.pos';
+  var POS_TTL = 15000;
+  function readPos() {
+    try { return JSON.parse(window.sessionStorage.getItem(KEY_POS) || 'null'); } catch (e) { return null; }
+  }
+  function writePos(track, pos) {
+    try {
+      window.sessionStorage.setItem(KEY_POS, JSON.stringify({ t: track, p: pos, at: new Date().getTime() }));
+    } catch (e) { /* ignore */ }
+  }
+  function takeSavedPos(name) {
+    var sv = readPos();
+    if (!sv || sv.t !== name) return 0;
+    var age = (new Date().getTime() - (sv.at || 0)) / 1000;
+    if (age < 0 || age > POS_TTL / 1000) return 0;
+    return (sv.p || 0) + age;
+  }
+  function savePos() {
+    if (!curTrack || !curSrc || !actx) return;
+    try {
+      var d = curSrc.buffer ? curSrc.buffer.duration : 0;
+      var pos = curOffset + (actx.currentTime - curStartAt);
+      if (d) pos = pos % d;
+      writePos(curTrack, pos);
+    } catch (e) { /* ignore */ }
+  }
 
   function readMuted() {
     try {
@@ -86,7 +115,7 @@
     bufLoading[name] = [cb];
     var url = RES_ROOT + (name.indexOf('bgm:') === 0
       ? 'bgm/' + name.slice(4) + '.mp3'
-      : 'sfx/' + name + '.mp3') + '?v=20261217w';
+      : 'sfx/' + name + '.mp3') + '?v=20261223p';
     var done = function (buf) {
       if (buf) bufCache[name] = buf;
       var list = bufLoading[name] || [];
@@ -125,6 +154,9 @@
     playGen++;
     if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     var src = curSrc, g = curGain;
+    if (src && actx) {
+      try { curOffset = curOffset + (actx.currentTime - curStartAt); } catch (e) { /* ignore */ }
+    }
     curSrc = null;
     curGain = null;
     curTrack = null;
@@ -142,10 +174,13 @@
   function playTrack(name) {
     if (!name || name === curTrack) return;
     if (!ensureCtx() || !unlocked) { wantTrack = name; return; }
-    if (curTrack) stopSource(AUDIO.fade);
+    if (curTrack) { stopSource(AUDIO.fade); curOffset = 0; }
     playGen++;
     var gen = playGen;
     curTrack = name;
+    /* 同曲续播（静音/暂停恢复）优先用内存里的 curOffset，否则用上一页保存的位置接着播 */
+    var from = curOffset || takeSavedPos(name);
+    curOffset = from;
     loadBuf('bgm:' + name, function (buf) {
       if (!buf) { if (gen === playGen && curTrack === name) curTrack = null; return; }   /* 载入失败允许下次重试 */
       if (gen !== playGen || curTrack !== name) return;
@@ -158,9 +193,10 @@
         g.gain.value = 0;
         src.connect(g);
         g.connect(bgmBus);
-        src.start(0);
+        src.start(0, from % (buf.duration || 1));
         curSrc = src;
         curGain = g;
+        curStartAt = actx.currentTime;
         playCount['bgm:' + name] = (playCount['bgm:' + name] || 0) + 1;
         var t0 = actx.currentTime;
         g.gain.setValueAtTime(0, t0);
@@ -170,9 +206,44 @@
   }
 
   function setBusHold(on) {
-    held = !!on;
-    ramp(bgmBus, held ? 0 : AUDIO.bgmGain, AUDIO.holdFade);
-    if (!held) tryRestore();          /* 暂停层/规则页收起后补播（若回来时被 held 挂起） */
+    on = !!on;
+    if (on) {
+      if (held) return;
+      held = true;
+      var track = curTrack || wantTrack;
+      if (!track) return;
+      if (curSrc && actx) {
+        /* 记录当前播放偏移：淡出后停掉声源，恢复时从偏移处重建（暂停期间音乐不再偷跑） */
+        var src = curSrc, g = curGain;
+        var pos = curOffset + (actx.currentTime - curStartAt);
+        var dur = src.buffer ? src.buffer.duration : 0;
+        if (dur) pos = pos % dur;
+        curSrc = null; curGain = null; curTrack = null; wantTrack = track;
+        curOffset = pos;
+        writePos(track, pos);
+        playGen++;
+        if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
+        try {
+          var t0 = actx.currentTime;
+          g.gain.cancelScheduledValues(t0);
+          g.gain.setValueAtTime(g.gain.value, t0);
+          g.gain.linearRampToValueAtTime(0, t0 + AUDIO.holdFade);
+          src.stop(t0 + AUDIO.holdFade + 0.05);
+        } catch (e) { /* ignore */ }
+      } else {
+        /* 还在解码加载中：取消本次起播，保留起始偏移，恢复时重建 */
+        curTrack = null;
+        wantTrack = track;
+        playGen++;
+      }
+      return;
+    }
+    if (!held) return;
+    held = false;
+    ramp(bgmBus, AUDIO.bgmGain, AUDIO.holdFade);
+    if (muted) return;
+    var name = curTrack || wantTrack;
+    if (name) { wantTrack = null; playTrack(name); }
   }
 
   function emitSfx(name) {
@@ -292,6 +363,7 @@
     if (!actx || muted) return;
     var name = curTrack || wantTrack;
     var old = actx, oldSrc = curSrc, oldGain = curGain, oldMaster = master;
+    try { if (curSrc && actx) curOffset = curOffset + (actx.currentTime - curStartAt); } catch (e) { /* ignore */ }
     playGen++;
     if (restoreTimer) { window.clearTimeout(restoreTimer); restoreTimer = 0; }
     actx = null; master = null; bgmBus = null; sfxBus = null;
@@ -359,6 +431,7 @@
       /* 切后台自动暂停：局内页面注册 onHidden 回调（弹暂停层） */
       if (typeof audio.onHidden === 'function') { try { audio.onHidden(); } catch (e) { /* ignore */ } }
       needGestureRebuild = true;
+      savePos();
       if (actx) { hiddenSuspended = true; try { actx.suspend(); } catch (e) { /* ignore */ } }
       return;
     }
@@ -402,6 +475,9 @@
 
   document.addEventListener('pointerdown', firstGesture, true);
   document.addEventListener('touchstart', firstGesture, true);
+  window.addEventListener('pagehide', savePos);
+  window.addEventListener('beforeunload', savePos);
+  if (!posTimer) posTimer = window.setInterval(savePos, 400);
 
   bindMuteButton();
   audio.kick();

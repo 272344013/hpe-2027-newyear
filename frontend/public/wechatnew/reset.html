@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>清理当前用户数据 · 2027 HPE 新年活动</title>
+<script>
+  /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起 */
+  (function () {
+    function hideBar() {
+      try {
+        if (window.WeixinJSBridge && window.WeixinJSBridge.call) window.WeixinJSBridge.call('hideToolbar');
+        if (window.wx && window.wx.hideToolbar) window.wx.hideToolbar();
+      } catch (e) { /* ignore */ }
+    }
+    hideBar();
+    document.addEventListener('WeixinJSBridgeReady', hideBar, false);
+    window.addEventListener('load', hideBar);
+    window.addEventListener('pageshow', hideBar);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) hideBar(); });
+    [150, 400, 800, 1500, 3000].forEach(function (t) { setTimeout(hideBar, t); });
+  })();
+</script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;min-height:100%;}
+  body{background:#046b52;color:#fff1cf;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex;align-items:center;justify-content:center;padding:24px;}
+  .box{width:100%;max-width:360px;background:rgba(1,52,40,.62);border:1px solid rgba(255,241,207,.28);
+    border-radius:16px;padding:24px 20px;text-align:center;}
+  .title{font-size:19px;font-weight:700;letter-spacing:1px;margin-bottom:14px;}
+  .state{font-size:15px;line-height:1.7;word-break:break-all;}
+  .detail{font-size:13px;line-height:1.8;opacity:.85;margin-top:10px;text-align:left;white-space:pre-line;}
+  .tip{font-size:12px;opacity:.65;margin-top:16px;}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="title">清理当前用户数据</div>
+  <div class="state" id="resetState">正在清理…</div>
+  <div class="detail" id="resetDetail"></div>
+  <div class="tip">清理完成后自动返回加载页，需要重新登录</div>
+</div>
+<script src="js/core.js?v=20261223p"></script>
+<script src="js/page-reset.js?v=20261223p"></script>
+</body>
+</html>

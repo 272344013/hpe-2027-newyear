@@ -10,7 +10,7 @@
 import { useEffect } from 'react'
 
 const DESIGN_URL = '/wechatnew/index.html'
-const VERSION = '20261223j'
+const VERSION = '20261223p'
 
 export default function H5App() {
   useEffect(() => {

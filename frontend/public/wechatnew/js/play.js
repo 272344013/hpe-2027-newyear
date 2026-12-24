@@ -33,8 +33,10 @@
 
   /* warning 与 css .warning-line 对齐（top 4.27rem=427，高 8px，中心约 431）；
      board 白线内缘：left≈49、right≈890、bottom≈1459、圆角半径≈52（设计像素） */
-  var WORLD = { left: 60, right: 880, floor: 1428, warning: 431, spawnY: 347, top: 278, corner: 52 };
-  var BOARD = { left: 49, right: 890, bottom: 1459, corner: 52 };
+  /* 棋盘白线实测（board.webp，舞台坐标）：外缘 38/902/282/1441，内缘 50/890/293/1430，内圆角半径≈53 */
+  var WORLD = { left: 60, right: 880, floor: 1424, warning: 431, spawnY: 347, top: 293, corner: 53 };
+  var BOARD = { left: 50, right: 890, bottom: 1430, corner: 53 };
+  var TOKEN_VIS = 1.02;       /* 元素可见半径 / 碰撞半径 的安全系数（图形占满方图 98.4%，四角旋转余量） */
   var GRAVITY = 3750;          // 旧引擎机制：弹性 0.18 / 空气阻力 0.998
   var RESTITUTION = 0.18;
   var AIR = 0.998;
@@ -77,7 +79,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261223j';
+  var VER = '20261223p';
   var RESUME_FROM_RULES = false;
   try { RESUME_FROM_RULES = new URLSearchParams(location.search).get('resume') === '1'; } catch (e) { /* ignore */ }
   var RESULT_KEY = 'hpe2027_game_result';
@@ -322,10 +324,10 @@
 
   function radiusOf(level) { return widthOf(level) * COLLISION_RATIO; }
   function widthOf(level) { return LEVELS[level - 1].w * TOKEN_SCALE * (level >= 6 ? LARGE_SCALE : 1); }
-  /* 初始投放尺寸：统一缩到 SPAWN_R 以内；仍在原悬停位置（警戒线上方）出现，
-     缩小后整只在悬停区（top 278 ~ 警戒线 431）内：347±64 → 283~411，既不越警戒线也不出上框 */
+  /* 初始投放尺寸：统一缩到 SPAWN_R 以内；悬停高度按尺寸动态计算：顶部贴白线内缘下方留 5px，
+     待投放/刚掉落都不会顶出上边框，且底部不越警戒线（431） */
   function spawnRadiusFor(level) { return Math.min(radiusOf(level), SPAWN_R); }
-  function spawnYFor(level) { return WORLD.spawnY; }
+  function spawnYFor(level) { return WORLD.top + 5 + spawnRadiusFor(level) * TOKEN_VIS; }
 
   function ensureTokens() {
     if (game.loading) return game.loading;
@@ -618,6 +620,9 @@
         A.y -= ny * overlap * (massB / massSum);
         B.x += nx * overlap * (massA / massSum);
         B.y += ny * overlap * (massA / massSum);
+        /* 挤压位移后立刻重新约束边界：否则底部/角落的元素会被上层挤穿白线 */
+        constrainBody(A);
+        constrainBody(B);
 
         var rvx = B.vx - A.vx, rvy = B.vy - A.vy;
         var vn = rvx * nx + rvy * ny;
@@ -685,6 +690,13 @@
     var R = BOARD.corner;
     clampCornerAt(b, BOARD.left + R, BOARD.bottom - R);
     clampCornerAt(b, BOARD.right - R, BOARD.bottom - R);
+  }
+  /* 纯位置约束（左右白线内缘、底部白线内缘、底部两角圆角）：碰撞分离后调用 */
+  function constrainBody(b) {
+    if (b.x - b.r < WORLD.left) b.x = WORLD.left + b.r;
+    else if (b.x + b.r > WORLD.right) b.x = WORLD.right - b.r;
+    if (b.y + b.r > WORLD.floor) b.y = WORLD.floor - b.r;
+    clampCorner(b);
   }
 
   /* 结束判定：三条同时满足才结束

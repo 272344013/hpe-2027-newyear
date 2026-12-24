@@ -73,7 +73,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261223j';
+  var VER = '20261223p';
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
     try {

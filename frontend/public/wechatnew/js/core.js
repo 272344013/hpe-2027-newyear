@@ -4,7 +4,7 @@
   'use strict';
 
   var HPE = window.HPE = window.HPE || {};
-  var V = '20261223j';
+  var V = '20261223p';
 
   var KEY_USER = 'hpe2027.b2.user';
   var KEY_ADDR = 'hpe2027.b2.addr';
@@ -245,6 +245,35 @@
   var needGestureRebuild = false;
   var playGen = 0;
   var restoreTimer = 0;
+  var posTimer = 0;
+  /* 多页面拆分后每页都是新 AudioContext：用 sessionStorage 记录当前曲目播放位置，新页面接着播而不是从头开始 */
+  var KEY_POS = 'hpe2027.bgm.pos';
+  var POS_TTL = 15000;
+  function readPos() {
+    try { return JSON.parse(window.sessionStorage.getItem(KEY_POS) || 'null'); } catch (e) { return null; }
+  }
+  function writePos(track, pos) {
+    try {
+      window.sessionStorage.setItem(KEY_POS, JSON.stringify({ t: track, p: pos, at: new Date().getTime() }));
+    } catch (e) { /* ignore */ }
+  }
+  function takeSavedPos(name) {
+    var sv = readPos();
+    if (!sv || sv.t !== name) return 0;
+    var age = (new Date().getTime() - (sv.at || 0)) / 1000;
+    if (age < 0 || age > POS_TTL / 1000) return 0;
+    return (sv.p || 0) + age;
+  }
+  function savePos() {
+    if (!curTrack || !curSrc || !actx) return;
+    try {
+      var buf = bufCache['bgm:' + curTrack];
+      var d = buf ? buf.duration : 0;
+      var pos = curOffset + (actx.currentTime - curStartAt);
+      if (d) pos = pos % d;
+      writePos(curTrack, pos);
+    } catch (e) { /* ignore */ }
+  }
 
   function paintMute() {
     ['b2Mute', 'gmMute'].forEach(function (id) {
@@ -347,14 +376,13 @@
         prevGain.gain.linearRampToValueAtTime(0, t0 + A.fade);
         prev.stop(t0 + A.fade + 0.02);
       } catch (e) { /* ignore */ }
-      try {
-        curOffset = ((actx.currentTime - curStartAt) + curOffset) % (bufCache['bgm:' + curTrack] ? bufCache['bgm:' + curTrack].duration : 1);
-      } catch (e) { curOffset = 0; }
+      curOffset = 0;
       curSrc = null;
     }
     curTrack = name;
-    var from = curOffset || 0;
-    curOffset = 0;
+    /* 同曲续播（静音/暂停恢复）优先用内存里的 curOffset，否则用上一页保存的位置接着播 */
+    var from = curOffset || takeSavedPos(name);
+    curOffset = from;
     loadBuf('bgm:' + name, function (buf) {
       if (!buf) { if (gen === playGen && curTrack === name) curTrack = null; return; }
       if (gen !== playGen || curTrack !== name) return;
@@ -562,6 +590,7 @@
         if (document.hidden) {
           hiddenSuspended = true;
           needGestureRebuild = true;
+          savePos();
           if (actx && actx.suspend) actx.suspend();
           return;
         }
@@ -574,6 +603,9 @@
       window.addEventListener('focus', function () {
         if (!document.hidden && actx && actx.state !== 'running' && !muted) resumeAudio();
       });
+      window.addEventListener('pagehide', savePos);
+      window.addEventListener('beforeunload', savePos);
+      if (!posTimer) posTimer = window.setInterval(savePos, 400);
       var bindWxState = function () {
         try {
           if (!window.WeixinJSBridge || !window.WeixinJSBridge.on) return false;

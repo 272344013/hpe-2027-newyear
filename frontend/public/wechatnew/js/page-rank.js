@@ -168,7 +168,7 @@
 
   function boot() {
     if (!HPE.requireLogin()) return;
-    HPE.initAudio('home');
+    HPE.initAudio('result');
     HPE.setupDevLogout();
     var user = HPE.user() || {};
     state.nickname = user.nick || '好运小羊';

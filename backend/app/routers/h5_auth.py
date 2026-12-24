@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import H5User, LoginLog
+from ..models import GameScore, H5User, LoginLog, RedPacket
 from ..security import create_access_token
 
 logger = logging.getLogger("hpe.wechat")
@@ -73,6 +73,41 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         "token": create_access_token(f"user:{user.id}"),
         "user": _user_dict(user),
     }
+
+
+@router.post("/account/reset")
+def reset_account(user: H5User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """一键清理当前用户数据（客服/测试用，reset.html 调用）：
+    1) 删除登录记录(login_logs)并把最近登录时间清空 → 下次登录视为首次登录；
+    2) 删除全部游戏成绩(game_scores)；
+    3) 最新一条红包记录解绑(unbound=True) → 可重新领取红包（记录保留，库存不回退）。"""
+    logs = (
+        db.query(LoginLog)
+        .filter(LoginLog.user_id == user.id)
+        .delete(synchronize_session=False)
+    )
+    scores = (
+        db.query(GameScore)
+        .filter(GameScore.user_id == user.id)
+        .delete(synchronize_session=False)
+    )
+    rp = (
+        db.query(RedPacket)
+        .filter(RedPacket.user_id == user.id)
+        .order_by(RedPacket.id.desc())
+        .first()
+    )
+    unbind = False
+    if rp is not None and not rp.unbound:
+        rp.unbound = True
+        db.add(rp)
+        unbind = True
+    user.last_login_at = None
+    db.add(user)
+    db.commit()
+    logger.info("account reset: user=%s logs=%s scores=%s unbind=%s", user.id, logs, scores, unbind)
+    return {"ok": True, "user_id": user.id, "login_logs": int(logs), "scores": int(scores),
+            "redpacket_unbound": unbind, "redpacket_id": rp.id if rp is not None else None}
 
 
 @router.get("/me")

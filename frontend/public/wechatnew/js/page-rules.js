@@ -38,7 +38,14 @@
   function boot() {
     if (!HPE.requireLogin()) return;
     from = HPE.query('from') || 'home';
-    HPE.initAudio('home');
+    /* 规则页不固定曲目：跟随进入前那一页正在播的曲目续播（core/game-audio 都把当前曲目记在 hpe2027.bgm.pos） */
+    var followTrack = 'home';
+    try {
+      var sv = JSON.parse(window.sessionStorage.getItem('hpe2027.bgm.pos') || 'null');
+      if (sv && sv.t) followTrack = sv.t;
+    } catch (e) { /* ignore */ }
+    if (from === 'play') followTrack = 'play';
+    HPE.initAudio(followTrack);
     HPE.setupDevLogout();
     HPE.fillNick();
     paintRules(HPE.query('tab') === '2' ? 'b' : 'a');
