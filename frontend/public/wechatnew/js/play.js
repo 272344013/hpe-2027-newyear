@@ -37,6 +37,10 @@
   var WORLD = { left: 60, right: 880, floor: 1424, warning: 431, spawnY: 347, top: 293, corner: 53 };
   var BOARD = { left: 50, right: 890, bottom: 1430, corner: 53 };
   var TOKEN_VIS = 1.02;       /* 元素可见半径 / 碰撞半径 的安全系数（图形占满方图 98.4%，四角旋转余量） */
+  var SEP_GAP = 1;            /* 不同等级元素间的额外间隙（设计像素）：抵消图形略大于碰撞半径的边缘，避免视觉重叠 */
+  var VIS_RATIO = 1.0014;     /* 可见图形半径 / 碰撞半径（图片可见半径 0.9857 × 方图半宽 1.0159） */
+  var MERGE_EPS = 2.5;        /* 同级合成容差（设计像素）：物理接触后两块被顶到恰好相切（dist≈2r）不再穿透，
+                                 若仍严格按 dist<2r 判定，肉眼已紧贴的同级元素将永远不会合并 */
   var GRAVITY = 3750;          // 旧引擎机制：弹性 0.18 / 空气阻力 0.998
   var RESTITUTION = 0.18;
   var AIR = 0.998;
@@ -82,7 +86,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261224g';
+  var VER = '20261226c';
   var RESUME_FROM_RULES = false;
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
@@ -607,9 +611,10 @@
         var dx = B.x - A.x, dy = B.y - A.y;
         var dist = Math.sqrt(dx * dx + dy * dy);
         var minDist = A.r + B.r;
-        if (dist >= minDist) continue;
 
-        if (!SHUFFLE_SIM && A.level === B.level && A.level < 8 && !A.merged && !B.merged && A.age > 0.03 && B.age > 0.03) {
+        /* 同级合成：肉眼贴住（间距 ≤ 可见半径之和 + 2.5px）即合成，不要求实际穿透 */
+        if (!SHUFFLE_SIM && A.level === B.level && A.level < 8 && !A.merged && !B.merged && A.age > 0.03 && B.age > 0.03 &&
+            dist <= minDist * VIS_RATIO + MERGE_EPS) {
           A.merged = B.merged = true;
           A.dead = B.dead = true;
           var nx2 = dx || 0.01, ny2 = dy || 0.01;
@@ -619,6 +624,7 @@
           merges.push({ level: A.level, x: mx, y: my, vx: (A.vx + B.vx) / 2, vy: (A.vy + B.vy) / 2 });
           continue;
         }
+        if (dist >= minDist) continue;
 
         if (dist === 0) { dx = 0.01; dy = 0; dist = 0.01; }
         var nx = dx / dist, ny = dy / dist;
@@ -658,6 +664,33 @@
       game.bodies = bodies.filter(function (x) { return !x.dead; });
     }
 
+    /* 位置松弛：多轮迭代把残余重叠彻底推开（单轮碰撞修正在堆叠/贴边时推不干净，
+       会导致小羊之间互相压叠）；同级元素不加间隙以便正常合成 */
+    for (var it = 0; it < 4; it++) {
+      var curB = game.bodies, moved = false;
+      for (var ia = 0; ia < curB.length; ia++) {
+        var AA = curB[ia];
+        if (AA.dead) continue;
+        for (var ic = ia + 1; ic < curB.length; ic++) {
+          var BB = curB[ic];
+          if (BB.dead) continue;
+          var ddx = BB.x - AA.x, ddy = BB.y - AA.y;
+          var dd = Math.sqrt(ddx * ddx + ddy * ddy);
+          var need = AA.r + BB.r + (AA.level === BB.level ? 0 : SEP_GAP);
+          if (dd >= need - 0.02) continue;
+          if (dd === 0) { ddx = 0.01; ddy = 0; dd = 0.01; }
+          var nx = ddx / dd, ny = ddy / dd;
+          var over = need - dd;
+          var mA = AA.r * AA.r, mB = BB.r * BB.r, ms = mA + mB;
+          AA.x -= nx * over * (mB / ms); AA.y -= ny * over * (mB / ms);
+          BB.x += nx * over * (mA / ms); BB.y += ny * over * (mA / ms);
+          constrainBody(AA); constrainBody(BB);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+
     checkOverflow(dt);
   }
 
@@ -672,6 +705,7 @@
     }
     sfx('merge');
     updateHud();
+    return nb || null;
   }
 
   /* 棋盘白线内缘四角为圆角：元素圆心不得进入角落象限，避免视觉上压出圆角白线 */
@@ -858,6 +892,71 @@
     }
   }
 
+  /* 重排布局：确定性「最低点装箱」。按给定顺序逐个放置元素：在盘面内所有横向位置中，
+     选一个能让它停得最低（y 最大）且不与已放元素重叠的位置；顶部约束保证可见边缘不越警戒线
+     （b.y - b.r*TOKEN_VIS >= WORLD.warning + gap）。只要几何上放得下就一定能得到合法布局，
+     不依赖随机投放。tieLeft=true 时同高的候选位置优先取左侧，便于生成镜像排布。 */
+  function packShuffleLayout(order, gap, tieLeft) {
+    var L = WORLD.left, R = WORLD.right, FLOOR = WORLD.floor;
+    var placed = [], res = [];
+    function lowestPos(r, lv, skipIdx, topY) {
+      var botY = FLOOR - r;
+      if (topY > botY || L + r > R - r + 1e-6) return null;
+      var bestX = null, bestY = -Infinity, ties = 0;
+      for (var x = L + r; x <= R - r + 1e-6; x += 1) {
+        var y = botY;
+        for (var j = 0; j < placed.length; j++) {
+          if (j === skipIdx) continue;
+          var p = placed[j];
+          var dx = x - p.x;
+          /* 同级保持 > 合成阈值的间距，避免重排完立刻自动合成；不同级只需 SEP_GAP */
+          var pad = (p.level === lv) ? Math.max(gap, 4) : SEP_GAP;
+          var reach = p.r + r + pad;
+          if (dx >= reach || dx <= -reach) continue;
+          var yy = p.y - Math.sqrt(reach * reach - dx * dx);   /* 要放在 p 上方，圆心不得超过这个高度 */
+          if (yy < y) y = yy;
+        }
+        if (y < topY) continue;
+        if (y > bestY + 0.05) { bestY = y; bestX = x; ties = 1; }
+        else if (y > bestY - 0.05) {
+          ties++;
+          var pick = tieLeft ? (x < bestX) : (Math.random() * ties < 1);
+          if (pick) { bestX = x; if (y > bestY) bestY = y; }
+        }
+      }
+      return bestX === null ? null : { x: bestX, y: bestY };
+    }
+    for (var i = 0; i < order.length; i++) {
+      var b = order[i];
+      var r = radiusOf(b.level);
+      var topY = WORLD.warning + r * TOKEN_VIS + gap;   /* 圆心允许的最高位置（y 越小越高） */
+      var pos = lowestPos(r, b.level, -1, topY);
+      if (!pos) return null;
+      placed.push({ x: pos.x, y: pos.y, r: r, level: b.level });
+      res.push({ b: b, x: pos.x, y: pos.y, r: r });
+    }
+    /* 局部改进：随机顺序把元素逐个拿起、重新放到最低合法位置（反复 4 轮）。
+       旧位置始终合法，所以只会越放越紧凑，不会失败。 */
+    if (res.length > 2) {
+      var idx = res.map(function (_, k) { return k; });
+      for (var pass = 0; pass < 4; pass++) {
+        for (var q = idx.length - 1; q > 0; q--) { var s = Math.floor(Math.random() * (q + 1)); var t = idx[q]; idx[q] = idx[s]; idx[s] = t; }
+        for (var n = 0; n < idx.length; n++) {
+          var k = idx[n], it = res[k], ib = it.b;
+          var p2 = lowestPos(it.r, ib.level, k, WORLD.warning + it.r * TOKEN_VIS + gap);
+          if (p2 && p2.y >= placed[k].y - 0.01) {
+            placed[k].x = p2.x; placed[k].y = p2.y;
+            it.x = p2.x; it.y = p2.y;
+          }
+        }
+      }
+    }
+    return res;
+  }
+
+  /* 重排：优先用确定性装箱生成「全部位于警戒线下方、互不重叠」的新布局；
+     纯排列放不下时（高密度盘面已超过警戒线下方几何上限），自动把同级元素合并
+     （7 级及以下参与、8 级不再合并）直到能全部放下，合并按正常规则升级并计分。 */
   function shuffleBoard() {
     if (game.paused || game.ended) return;
     if (game.shuffleLeft <= 0) { toast('本局重排次数已用完'); return; }
@@ -870,48 +969,157 @@
       orig.forEach(function (o) {
         o.b.x = o.x; o.b.y = o.y; o.b.r = o.r; o.b.mul = o.mul;
         o.b.angle = o.angle; o.b.vx = o.vx; o.b.vy = o.vy;
+        o.b.dead = false; o.b.merged = false;
       });
     }
-    function origOf(body) {
-      for (var i = 0; i < orig.length; i++) if (orig[i].b === body) return orig[i];
-      return null;
-    }
-    function isMoved(list) {
+    /* 工作元素：原始元素带 body；重排中合并出的元素 body=null，提交后由 made 指向新 body */
+    var work = game.bodies.map(function (b) {
+      return { level: b.level, r: radiusOf(b.level), body: b, made: null, ox: b.x, oy: b.y };
+    });
+    var mergeOps = [];
+
+    function isMovedPlan(list) {
       return list.some(function (p) {
-        var o = origOf(p);
-        return !o || Math.abs(p.x - o.x) > 6 || Math.abs(p.y - o.y) > 6;
+        var w = p.b;
+        if (!w.body) return true;                    /* 新合成元素一定算变化 */
+        return Math.abs(p.x - w.ox) > 6 || Math.abs(p.y - w.oy) > 6;
       });
     }
-    /* 候选投放顺序：先按半径从大到小（最紧凑），再试随机顺序 */
-    var result = null;
-    var base = game.bodies.slice();
-    for (var attempt = 0; attempt < 10 && !result; attempt++) {
-      var order = base.slice();
-      if (attempt === 0) {
-        order.sort(function (a, c) { return radiusOf(c.level) - radiusOf(a.level) || Math.random() - 0.5; });
-      } else {
-        for (var k = order.length - 1; k > 0; k--) {
-          var t = Math.floor(Math.random() * (k + 1));
-          var tmp = order[k]; order[k] = order[t]; order[t] = tmp;
+    function mirrorPlan(pl) {
+      return pl.map(function (p) {
+        return { b: p.b, x: WORLD.left + WORLD.right - p.x, y: p.y, r: p.r };
+      });
+    }
+    function orderWork(kind) {
+      var arr = work.map(function (w) { return { w: w, k: Math.random(), r: w.r }; });
+      if (kind === 'desc') arr.sort(function (p, q) { return (q.r - p.r) || (p.k - q.k); });
+      else if (kind === 'asc') arr.sort(function (p, q) { return (p.r - q.r) || (p.k - q.k); });
+      else for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+      return arr.map(function (v) { return v.w; });
+    }
+    function tryLayout(kind, gap, tieLeft) {
+      var p1 = packShuffleLayout(orderWork(kind), gap, tieLeft);
+      if (!p1) return null;
+      var cand = tieLeft ? mirrorPlan(p1) : p1;
+      return isMovedPlan(cand) ? cand : null;
+    }
+    function findPlan() {
+      var gaps = [6, 2, 0];
+      var kinds = ['desc', 'desc', 'desc', 'rand', 'rand', 'asc'];
+      for (var gi = 0; gi < gaps.length; gi++) {
+        for (var ki = 0; ki < kinds.length; ki++) {
+          for (var m = 0; m < 2; m++) {
+            var p = tryLayout(kinds[ki], gaps[gi], m === 1);
+            if (p) return p;
+          }
         }
       }
-      var sim = shuffleSimOnce(order);
-      if (!sim) continue;
-      if (!isMoved(sim)) { restoreOrig(); continue; }
-      result = sim;
+      return null;
     }
-    if (!result) {
+    function mergeOne(lv) {
+      var a = null, b = null;
+      for (var i = 0; i < work.length; i++) {
+        if (work[i].level !== lv) continue;
+        if (!a) a = work[i]; else { b = work[i]; break; }
+      }
+      var item = { level: lv + 1, r: radiusOf(lv + 1), body: null, made: null, ox: a.ox, oy: a.oy };
+      var nw = [];
+      for (var k = 0; k < work.length; k++) if (work[k] !== a && work[k] !== b) nw.push(work[k]);
+      nw.push(item);
+      return { work: nw, op: { a: a, b: b, item: item, level: lv } };
+    }
+
+    var plan = findPlan();
+    /* 当前盘面已全部位于警戒线下方但排布无变化：直接左右镜像兜底（必然合法、不越线且有变化） */
+    if (!plan) {
+      var allBelow = true;
+      for (var bi = 0; bi < work.length; bi++) {
+        var bb = work[bi].body;
+        if (bb.y - bb.r * TOKEN_VIS < WORLD.warning - 0.5) { allBelow = false; break; }
+      }
+      if (allBelow) {
+        var mplan = work.map(function (w) {
+          return { b: w, x: WORLD.left + WORLD.right - w.body.x, y: w.body.y, r: w.r };
+        });
+        if (isMovedPlan(mplan)) plan = mplan;
+      }
+    }
+    /* 仍放不下：自动合并同级（7 级及以下，8 级不合并），直到能放进警戒线下方 */
+    var guard = 0;
+    while (!plan && guard++ < 30) {
+      var lvs = [];
+      for (var lv = 7; lv >= 1; lv--) {
+        var cnt = 0;
+        for (var i0 = 0; i0 < work.length; i0++) if (work[i0].level === lv) cnt++;
+        if (cnt >= 2) lvs.push(lv);
+      }
+      if (!lvs.length) break;
+      var doneOne = null;
+      /* 从高到低逐级试：合并一对后能放下就采用（尽量少合并） */
+      for (var ci = 0; ci < lvs.length && !doneOne; ci++) {
+        var one = mergeOne(lvs[ci]);
+        var saved = work;
+        work = one.work;
+        var p2 = findPlan();
+        if (p2) { plan = p2; doneOne = one; }
+        else work = saved;
+      }
+      if (!doneOne) {
+        /* 合一对还不够：先合最高等级（省面积最多），下一轮继续 */
+        doneOne = mergeOne(lvs[0]);
+        work = doneOne.work;
+      }
+      mergeOps.push(doneOne.op);
+    }
+    /* 合并到极限（每级至多一个，8 级最多两个）后：多试随机顺序装箱 */
+    if (!plan) {
+      for (var t = 0; t < 200 && !plan; t++) {
+        plan = tryLayout('rand', [6, 2, 0][t % 3], (t & 1) === 1);
+      }
+    }
+    if (!plan) {
       restoreOrig();
       game.overflow = 0;
       toast('重排未成功，次数未扣除');
       return;
     }
+    /* 目标坐标先写到工作元素上（addMerge 需要初始位置） */
+    plan.forEach(function (p) { p.b.px = p.x; p.b.py = p.y; });
+
+    /* 提交合并：删除两个原元素 → 按正常规则生成升一级的新元素（加分、升 maxLevel） */
+    for (var mi = 0; mi < mergeOps.length; mi++) {
+      var op = mergeOps[mi];
+      var aBody = op.a.body || op.a.made || null;
+      var bBody = op.b.body || op.b.made || null;
+      if (aBody || bBody) {
+        var kept = [];
+        for (var gi = 0; gi < game.bodies.length; gi++) {
+          var gb = game.bodies[gi];
+          if (gb !== aBody && gb !== bBody) kept.push(gb);
+        }
+        game.bodies = kept;
+      }
+      op.item.made = addMerge({ level: op.level, x: op.item.px, y: op.item.py, vx: 0, vy: 0 });
+    }
+
     game.shuffleLeft--;
+    plan.forEach(function (p) {
+      var w = p.b;
+      var b = w.body || w.made;
+      if (!b) return;
+      b.x = p.x; b.y = p.y;
+      b.r = radiusOf(b.level); b.mul = 1;
+      b.vx = 0; b.vy = 0; b.av = 0;
+      b.fresh = false; b.landed = true; b.merged = false; b.dead = false;
+      b.stillX = b.x; b.stillY = b.y; b.stillT = 0;
+      constrainBody(b);
+    });
     game.overflow = 0;
     sfx('shuffle');
     updateHud();
     saveSnapshot();
   }
+
   /* ------------------------------------------------------------------ *
    *  Canvas rendering
    * ------------------------------------------------------------------ */

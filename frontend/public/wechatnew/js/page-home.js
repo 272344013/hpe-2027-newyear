@@ -43,7 +43,15 @@
         var want = 'images/' + (gray ? 'btn-claimed-03.webp' : 'btn-claim-03.webp');
         if (img.getAttribute('src') !== want) img.setAttribute('src', want);
       }
-      if (gray) btn.classList.add('is-gray'); else btn.classList.remove('is-gray');
+      if (gray) {
+        btn.classList.add('is-gray');
+        btn.classList.add('is-disabled');
+        btn.setAttribute('aria-disabled', 'true');
+      } else {
+        btn.classList.remove('is-gray');
+        btn.classList.remove('is-disabled');
+        btn.removeAttribute('aria-disabled');
+      }
       var label = $('.b2-label', btn);
       if (label) label.textContent = soldOut ? '红包已领完' : '领取红包';
     }
@@ -120,9 +128,8 @@
       profile: function () { HPE.go('address.html'); },
       'claim-home': function () {
         withRedpackStatus(function () {
-          if (claimExpired()) { HPE.toast('红包超过24小时未领取，领取超时。', 'warn'); return; }
-          if (claimBlocked()) { HPE.go('rules.html', { tab: 2, from: 'home' }); return; }
-          if (claimSoldOut()) { HPE.toast('红包已领完'); return; }
+          /* 不符合领取条件：按钮置灰不可点，不跳规则页、不弹提示 */
+          if (claimExpired() || claimBlocked() || claimSoldOut()) { paintWhen(); return; }
           HPE.go('redpacket.html');
         });
       },

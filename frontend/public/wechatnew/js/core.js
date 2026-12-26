@@ -4,7 +4,7 @@
   'use strict';
 
   var HPE = window.HPE = window.HPE || {};
-  var V = '20261224g';
+  var V = '20261226c';
 
   var KEY_USER = 'hpe2027.b2.user';
   var KEY_ADDR = 'hpe2027.b2.addr';
@@ -950,5 +950,53 @@
     }, false);
   };
 
+  /* iOS 微信整页橡皮筋回弹拦截：页面根锁定 + 仅放行真正可滚动的内部容器，
+     其余触摸滑动一律 preventDefault，避免 WKWebView 外层被拖出露出底色 */
+  function bindBounceGuard() {
+    var lastY = 0;
+    var multi = false;
+    function isEditable(el) {
+      if (!el || !el.closest) return false;
+      if (el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return true;
+      try { if (document.activeElement && document.activeElement.isContentEditable) return true; } catch (e) { /* ignore */ }
+      return false;
+    }
+    /* dir>0 手指下滑（内容下拉，scrollTop 减小）；dir<0 手指上推（scrollTop 增大） */
+    function findScrollable(target, dir) {
+      var el = target;
+      while (el && el !== document.body && el !== document.documentElement) {
+        if (el.nodeType === 1) {
+          var st = window.getComputedStyle(el);
+          var oy = st.overflowY;
+          if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+            var can = dir > 0
+              ? el.scrollTop > 0
+              : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+            if (can) return el;
+          }
+        }
+        el = el.parentElement;
+      }
+      return null;
+    }
+    document.addEventListener('touchstart', function (e) {
+      if (!e.touches || e.touches.length !== 1) { multi = true; return; }
+      multi = false;
+      lastY = e.touches[0].clientY;
+    }, { passive: true, capture: true });
+    document.addEventListener('touchmove', function (e) {
+      if (multi || !e.touches || e.touches.length !== 1) return;
+      var y = e.touches[0].clientY;
+      var dy = y - lastY;
+      lastY = y;
+      if (dy === 0) return;
+      if (isEditable(e.target)) return;
+      if (!findScrollable(e.target, dy)) {
+        if (e.cancelable) e.preventDefault();
+      }
+    }, { passive: false, capture: true });
+  }
+
+  bindBounceGuard();
   HPE.bindPress();
 })(window, document);

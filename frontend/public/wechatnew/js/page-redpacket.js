@@ -45,7 +45,15 @@
         var want = 'images/' + (gray ? 'btn-claimed-03.webp' : 'btn-claim-03.webp');
         if (img.getAttribute('src') !== want) img.setAttribute('src', want);
       }
-      if (gray) btn.classList.add('is-gray'); else btn.classList.remove('is-gray');
+      if (gray) {
+        btn.classList.add('is-gray');
+        btn.classList.add('is-disabled');
+        btn.setAttribute('aria-disabled', 'true');
+      } else {
+        btn.classList.remove('is-gray');
+        btn.classList.remove('is-disabled');
+        btn.removeAttribute('aria-disabled');
+      }
       var label = $('.b2-label', btn);
       if (label) label.textContent = soldOut ? '红包已领完' : '领取红包';
     }
@@ -99,9 +107,9 @@
   /* 点「领取红包」：分配金额 → 发起转账 → 直接拉起微信收款确认页（不再经过金额弹层） */
   function claimPacket() {
     if (claiming) return;
-    if (claimExpired()) { HPE.toast('红包超过24小时未领取，领取超时。', 'warn'); return; }
-    if (redpackSt && redpackSt.has_played === false) { HPE.toast('请先完成一场游戏后再领取红包'); return; }
-    if (claimSoldOut()) { HPE.toast('红包已领完'); return; }
+    /* 不符合条件（未到领取时间 / 未完成游戏 / 已过期 / 已领完）：按钮置灰不可点，不弹任何提示 */
+    if (claimExpired() || claimBlocked() || claimSoldOut()) return;
+    if (redpackSt && redpackSt.has_played === false) return;
     claiming = true;
     HPE.sfx('unwrap');
 
@@ -190,9 +198,7 @@
       home: function () { HPE.go('home.html'); },
       claim: function () {
         withRedpackStatus(function () {
-          if (claimExpired()) { HPE.toast('红包超过24小时未领取，领取超时。', 'warn'); return; }
-          if (claimBlocked()) { HPE.go('rules.html', { tab: 2, from: 'redpacket' }); return; }
-          if (claimSoldOut()) { HPE.toast('红包已领完'); return; }
+          if (claimExpired() || claimBlocked() || claimSoldOut()) { paintWhen(); return; }
           claimPacket();
         });
       },
