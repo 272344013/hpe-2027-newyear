@@ -4,7 +4,7 @@
   'use strict';
 
   var HPE = window.HPE = window.HPE || {};
-  var V = '20261226c';
+  var V = '20261226d';
 
   var KEY_USER = 'hpe2027.b2.user';
   var KEY_ADDR = 'hpe2027.b2.addr';

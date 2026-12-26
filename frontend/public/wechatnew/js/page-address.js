@@ -193,7 +193,6 @@
       },
       notice: function () { openSheet('b2SheetNotice'); HPE.sfx('open'); },
       'notice-close': function () { closeSheets(); },
-      privacy: function () { window.open('https://www.hpe.com/cn/zh/legal/privacy.html', '_blank'); },
       agree: function () {
         draft.agreed = !draft.agreed;
         stashDraft();
@@ -201,7 +200,7 @@
       },
       save: saveAddress
     }, {
-      home: 'close', area: '', notice: '', 'notice-close': 'close', privacy: '', 'area-cancel': 'close', 'area-ok': 'ok', save: ''
+      home: 'close', area: '', notice: '', 'notice-close': 'close', 'area-cancel': 'close', 'area-ok': 'ok', save: ''
     });
   }
 
