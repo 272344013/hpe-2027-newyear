@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <title>2027 HPE 新年活动</title>
-<link rel="stylesheet" href="css/style.css?v=20261230b">
-<link rel="stylesheet" href="css/b2.css?v=20261230b">
+<link rel="stylesheet" href="css/style.css?v=20261230d">
+<link rel="stylesheet" href="css/b2.css?v=20261230d">
 <script>
   /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起 */
   (function () {
@@ -104,6 +104,17 @@
       </div>
     </section>
 
+    <!-- 活动未开始提示 -->
+    <div class="b2-sheet" id="b2SheetNotStarted">
+      <div class="b2-sheet-mask is-area"></div>
+      <img class="b2-ns-panel" src="images/dlg-amount.webp" alt="">
+      <div class="b2-t is-bold b2-ns-text" id="b2NsText">活动将于12月31日12:00开放</div>
+      <div class="b2-btn b2-ns-ok" data-act="notstart-close">
+        <img src="images/btn-notice-ok.webp" alt="">
+        <span class="b2-label">知道了</span>
+      </div>
+    </div>
+
     <div class="b2-mute" id="b2Mute" role="button" aria-label="背景音乐开关" data-act="mute">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -190,6 +201,11 @@
           </div>
 
           <div class="b2-t is-cream is-center b2-p12-thanks">感谢参与，祝你新年好运满满</div>
+
+          <div class="b2-btn b2-p12-claim" id="homeEndedClaim" data-act="claim-home" hidden>
+            <img src="images/btn-claim-03.webp" alt="">
+            <span class="b2-label">领取红包</span>
+          </div>
 
           <div class="b2-btn is-cream b2-p03-rank" data-act="rank">
             <img src="images/btn-rank.webp" alt="">
@@ -1135,21 +1151,21 @@
   </div>
 </div>
 </div>
-<script src="js/core.js?v=20261230b"></script>
+<script src="js/core.js?v=20261230d"></script>
 <script src="js/china-area.js?v=20261217w"></script>
-<script src="js/game-audio.js?v=20261230b"></script>
-<script src="js/page-loading.js?v=20261230b"></script>
-<script src="js/page-login.js?v=20261230b"></script>
-<script src="js/page-home.js?v=20261230b"></script>
-<script src="js/page-address.js?v=20261230b"></script>
-<script src="js/page-rules.js?v=20261230b"></script>
-<script src="js/page-redpacket.js?v=20261230b"></script>
-<script src="js/page-redpacket-result.js?v=20261230b"></script>
-<script src="js/page-rank.js?v=20261230b"></script>
-<script src="js/page-result.js?v=20261230b"></script>
-<script src="js/page-share.js?v=20261230b"></script>
-<script src="js/game-start.js?v=20261230b"></script>
-<script src="js/play.js?v=20261230b"></script>
+<script src="js/game-audio.js?v=20261230d"></script>
+<script src="js/page-loading.js?v=20261230d"></script>
+<script src="js/page-login.js?v=20261230d"></script>
+<script src="js/page-home.js?v=20261230d"></script>
+<script src="js/page-address.js?v=20261230d"></script>
+<script src="js/page-rules.js?v=20261230d"></script>
+<script src="js/page-redpacket.js?v=20261230d"></script>
+<script src="js/page-redpacket-result.js?v=20261230d"></script>
+<script src="js/page-rank.js?v=20261230d"></script>
+<script src="js/page-result.js?v=20261230d"></script>
+<script src="js/page-share.js?v=20261230d"></script>
+<script src="js/game-start.js?v=20261230d"></script>
+<script src="js/play.js?v=20261230d"></script>
 <script>
 (function () {
   var mask = document.getElementById('resMask');

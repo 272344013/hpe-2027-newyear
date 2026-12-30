@@ -62,32 +62,47 @@ def _wx_query_allowed(billno: str) -> bool:
 GRACE_HOURS = 24
 
 
-def _within_grace(record: RedPacket | None) -> bool:
-    """该记录是否仍在 24 小时领取有效期内（仅未到账的已分配/已发起记录）。"""
+def _claim_deadline(record: RedPacket | None, activity_end: str = ""):
+    """领取截止时间 = min(分配后 24h, 活动结束后 24h)；两者都满足才可继续领取。"""
+    if record is None or record.unbound or not record.created_at:
+        return None
+    d1 = record.created_at + timedelta(hours=GRACE_HOURS)
+    d2 = None
+    if activity_end:
+        try:
+            d2 = datetime.strptime(str(activity_end)[:19], "%Y-%m-%d %H:%M:%S") + timedelta(hours=GRACE_HOURS)
+        except ValueError:
+            d2 = None
+    return min(d1, d2) if d2 else d1
+
+
+def _within_grace(record: RedPacket | None, activity_end: str = "") -> bool:
+    """该记录是否仍在领取有效期内：分配后 24h 内 且 活动结束后 24h 内（仅未到账的已分配/已发起记录）。"""
     if record is None or record.unbound:
         return False
     if record.status not in ("allocated", "succeeded", "pending"):
         return False
-    if not record.created_at:
+    dl = _claim_deadline(record, activity_end)
+    if dl is None:
         return False
-    return datetime.now() < record.created_at + timedelta(hours=GRACE_HOURS)
+    return datetime.now() < dl
 
 
-def _claim_expired(record: RedPacket | None) -> bool:
-    """已分配待领取（含已发起转账待确认收款）超过 24 小时仍未领取到账 → 领取超时。"""
+def _claim_expired(record: RedPacket | None, activity_end: str = "") -> bool:
+    """已分配待领取（含已发起转账待确认收款）超过领取截止时间仍未领取到账 → 领取超时。"""
     if record is None or record.unbound:
         return False
     if record.status not in ("allocated", "pending", "succeeded"):
         return False
-    if not record.created_at:
+    dl = _claim_deadline(record, activity_end)
+    if dl is None:
         return False
-    return datetime.now() >= record.created_at + timedelta(hours=GRACE_HOURS)
+    return datetime.now() >= dl
 
 
-def _reserved_valid_until(record: RedPacket | None) -> str:
-    if record is None or not record.created_at:
-        return ""
-    return (record.created_at + timedelta(hours=GRACE_HOURS)).strftime("%Y-%m-%d %H:%M:%S")
+def _reserved_valid_until(record: RedPacket | None, activity_end: str = "") -> str:
+    dl = _claim_deadline(record, activity_end)
+    return dl.strftime("%Y-%m-%d %H:%M:%S") if dl else ""
 
 
 def _stock_state(db: Session) -> tuple[int, int]:
@@ -155,17 +170,18 @@ def sync_wx_status(record: RedPacket | None, db: Session, force: bool = False) -
 
 def _status_dict(record: RedPacket | None, user: H5User, db: Session) -> dict:
     st = status_dict(db)
+    act_end = st["times"].get("activity_end", "")
     rank, physical_gift = _rank_info(user, db)
-    grace = _within_grace(record)
-    expired = _claim_expired(record)
+    grace = _within_grace(record, act_end)
+    expired = _claim_expired(record, act_end)
     stock_left, reserved = _stock_state(db)
     return {
         "enabled": (st["redpack"] == "ongoing" or grace) and not expired,  # 已分配超24h领取超时后禁用
         "redpack_phase": st["redpack"],          # before | ongoing | ended
         "grace": grace,                          # 已分配/已发红包且在24小时有效期内（截止后仍可领）
-        "grace_until": _reserved_valid_until(record) if grace else "",
+        "grace_until": _reserved_valid_until(record, act_end) if grace else "",
         "claim_expired": expired,                # 已分配待领取但超过24小时未领取（领取超时）
-        "claim_expired_at": _reserved_valid_until(record) if expired else "",
+        "claim_expired_at": _reserved_valid_until(record, act_end) if expired else "",
         "stock_left": stock_left,                # 各档剩余可分配名额
         "sold_out": stock_left <= 0 and reserved <= 0,   # 红包已全部发完
         "rank": rank,                            # 当前排行榜名次（未打分为 None）
@@ -274,9 +290,10 @@ def allocate(user: H5User = Depends(get_current_user), db: Session = Depends(get
         .with_for_update()
         .first()
     )
-    if _claim_expired(record):
+    act_end = st["times"].get("activity_end", "")
+    if _claim_expired(record, act_end):
         raise HTTPException(400, "红包超过24小时未领取，领取超时。")
-    grace = _within_grace(record)
+    grace = _within_grace(record, act_end)
     if not grace:
         if st["redpack"] == "before":
             raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
@@ -347,9 +364,10 @@ def _receive(user: H5User, db: Session) -> dict:
         .with_for_update()
         .first()
     )
-    if _claim_expired(record):
+    act_end = st["times"].get("activity_end", "")
+    if _claim_expired(record, act_end):
         raise HTTPException(400, "红包超过24小时未领取，领取超时。")
-    grace = _within_grace(record)
+    grace = _within_grace(record, act_end)
     if not grace:
         if st["redpack"] == "before":
             raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始")
@@ -431,9 +449,10 @@ def claim(user: H5User = Depends(get_current_user), db: Session = Depends(get_db
 def _claim(user: H5User, db: Session) -> dict:
     st = status_dict(db)
     record = db.query(RedPacket).filter(RedPacket.user_id == user.id, RedPacket.unbound.is_(False)).first()
-    if _claim_expired(record):
+    act_end = st["times"].get("activity_end", "")
+    if _claim_expired(record, act_end):
         raise HTTPException(400, "红包超过24小时未领取，领取超时。")
-    grace = _within_grace(record)
+    grace = _within_grace(record, act_end)
     if not grace:
         if st["redpack"] == "before":
             raise HTTPException(400, f"红包尚未开放，{st['times']['redpack_start']} 开始领取")

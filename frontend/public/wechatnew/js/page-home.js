@@ -36,8 +36,7 @@
     var soldOut = claimSoldOut();
     var expired = claimExpired();
     var gray = blocked || soldOut || expired;
-    var btn = $('.b2-btn[data-act="claim-home"]');
-    if (btn) {
+    HPE.$$('.b2-btn[data-act="claim-home"]', ROOT).forEach(function (btn) {
       var img = $('img', btn);
       if (img) {
         var want = 'images/' + (gray ? 'btn-claimed-03.webp' : 'btn-claim-03.webp');
@@ -54,6 +53,12 @@
       }
       var label = $('.b2-label', btn);
       if (label) label.textContent = soldOut ? '红包已领完' : '领取红包';
+    });
+    /* 活动截止首页：仅当已分配且在 24 小时有效期内、尚未领取时显示领取入口 */
+    var endBtn = $('#homeEndedClaim');
+    if (endBtn) {
+      var showEnd = !received && !!(redpackSt && redpackSt.grace);
+      if (showEnd) endBtn.removeAttribute('hidden'); else endBtn.setAttribute('hidden', 'hidden');
     }
 
     var chBtn = $('.b2-btn[data-act="challenge"]');

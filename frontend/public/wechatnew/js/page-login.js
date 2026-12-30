@@ -19,8 +19,35 @@
     if (nick && !nick.value) nick.value = user.nick || '';
   }
 
+  /* 活动未开始：登录按钮置灰不可用，进入登录页即弹窗提示开放时间 */
+  var gateOn = false;
+  function fmtOpenTime(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || '');
+    return m ? ((+m[2]) + '月' + (+m[3]) + '日' + m[4] + ':' + m[5]) : '12月31日12:00';
+  }
+  function paintNotStarted() {
+    var on = HPE.PHASE.activity === 'before';
+    gateOn = on;
+    var btn = $('.b2-p02-login');
+    if (btn) {
+      btn.classList.toggle('is-gray', on);
+      btn.classList.toggle('is-disabled', on);
+      if (on) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
+    }
+    var sheet = $('#b2SheetNotStarted');
+    if (!sheet) return;
+    if (on) {
+      var txt = $('#b2NsText');
+      if (txt) txt.textContent = '活动将于' + fmtOpenTime(HPE.TIME_TEXT.activity_start) + '开放';
+      sheet.classList.add('is-open');
+    } else {
+      sheet.classList.remove('is-open');
+    }
+  }
+
   var logging = false;
   function doLogin() {
+    if (gateOn || HPE.PHASE.activity === 'before') return;
     if (logging) return;
     var staff = $('#b2Staff'), mail = $('#b2Mail'), nick = $('#b2Nick');
     var emp = (staff.value || '').trim();
@@ -63,6 +90,8 @@
     HPE.initAudio('home');
     HPE.setupDevLogout();
     paintLogin();
+    paintNotStarted();
+    HPE.loadStatus().then(paintNotStarted);
     if (bound) return;
     bound = true;
 
@@ -77,7 +106,13 @@
         if (e.keyCode === 13) { e.preventDefault(); doLogin(); }
       });
     });
-    HPE.bindActions({ login: doLogin }, { login: '' });
+    HPE.bindActions({
+      login: doLogin,
+      'notstart-close': function () {
+        var sheet = $('#b2SheetNotStarted');
+        if (sheet) sheet.classList.remove('is-open');
+      }
+    }, { login: '', 'notstart-close': 'close' });
   }
 
   HPE.page('login', { enter: boot });
