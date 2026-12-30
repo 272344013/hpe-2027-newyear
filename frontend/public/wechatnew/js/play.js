@@ -16,9 +16,9 @@
     { n: 8, name: '福运满堂羊', w: 609 }
   ];
   var COLLISION_RATIO = 0.4921875;            // 504 / 1024
-  var TOKEN_SCALE = 0.8;                      // 元素整体缩放：小羊等比缩小 20%（碰撞半径/绘制尺寸同步缩放）
+  var TOKEN_SCALE = 0.64;                     // 元素整体缩放：在 0.8 基础上再缩小 20%（原始尺寸 ×0.64，碰撞半径/绘制尺寸同步缩放）
   var LARGE_SCALE = 1;                        // 6~7 级额外缩放（已并入 LEVELS，保留为 1）
-  var SPAWN_R = 64;                           // 新掉落初始半径上限：所有等级初始统一缩小，顶部不越警戒线；完全落到警戒线下方后恢复原尺寸
+  var SPAWN_R = 51;                           // 新掉落初始半径上限：所有等级初始统一缩小，顶部不越警戒线；完全落到警戒线下方后恢复原尺寸
   var OVERFLOW_HOLD = 0.5;                    // 越线后需保持 N 秒（且所有羊都已静止）才结束
   var STILL_DIST = 3;                         // 位移式静止判定：相对锚点移动不超过 3px 视为没动
   var STILL_TIME = 0.15;                      // 连续 N 秒没动才算静止
@@ -86,7 +86,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261230a';
+  var VER = '20261230b';
   var RESUME_FROM_RULES = false;
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
