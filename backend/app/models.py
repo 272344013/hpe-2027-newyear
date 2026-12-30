@@ -113,12 +113,14 @@ class RedPacket(Base):
 
 
 class RedpackTier(Base):
-    """红包档位库存：4 档金额各自的上限 / 已发放 / 预占。
-    抽档按「可用 = 上限 - 已发放 - 预占」加权，用完的档位跳过，各档不互借。
+    """红包档位库存：各档金额 / 概率 / 个数上限 / 已发放 / 预占。
+    抽档按各档设置的「概率」加权（与剩余数量无关），个数用完的档位不再抽中；
+    剩余档位按各自概率比例自动分摊（权重归一化）。
     """
     __tablename__ = "redpack_tiers"
     id: Mapped[int] = mapped_column(primary_key=True)
     amount_fen: Mapped[int] = mapped_column(Integer)          # 1188 / 1288 / 1688 / 1888
+    prob: Mapped[int] = mapped_column(Integer, default=0)     # 抽中概率百分比（整数 0-100）
     limit_count: Mapped[int] = mapped_column(Integer)         # 100 / 200 / 300 / 400
     issued_count: Mapped[int] = mapped_column(Integer, default=0)
     reserved_count: Mapped[int] = mapped_column(Integer, default=0)

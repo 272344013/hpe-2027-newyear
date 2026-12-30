@@ -217,10 +217,11 @@ def status(force: bool = False, user: H5User = Depends(get_current_user), db: Se
 
 
 def _draw_tier(db: Session) -> RedpackTier:
-    """按剩余数量加权抽一档，并在同一事务内预占该档 1 个名额。
+    """按各档设置的「概率」加权抽一档，并在同一事务内预占该档 1 个名额。
 
-    行锁（FOR UPDATE）保证并发下已发放+预占不超过各档上限。
-    可用完的档位跳过、各档不互借。库存不足抛 400（不建订单）。
+    概率与剩余数量无关：只要该档还有名额，抽中概率就是后台设定的 prob（百分比）；
+    个数用完的档位（可用 = 0）直接排除，不再抽中，剩余档位按各自 prob 的比例自动分摊。
+    行锁（FOR UPDATE）保证并发下已发放+预占不超过各档上限。库存不足抛 400（不建订单）。
     """
     tiers = (
         db.query(RedpackTier)
@@ -231,21 +232,26 @@ def _draw_tier(db: Session) -> RedpackTier:
     if not tiers:
         raise HTTPException(500, "红包档位未初始化")
 
-    available = []
+    avail_tiers = []
     for t in tiers:
         left = int(t.limit_count) - int(t.issued_count) - int(t.reserved_count)
-        available.append(max(0, left))
+        if left > 0:
+            avail_tiers.append(t)
 
-    total_left = sum(available)
-    if total_left <= 0:
+    if not avail_tiers:
         reserved = sum(int(t.reserved_count) for t in tiers)
         # 还有名额被预占、尚未确认为已发放 → 稍后再试；否则真的发完了
         if reserved > 0:
             raise HTTPException(400, "请稍后再试")
         raise HTTPException(400, "红包已领完")
 
-    # 按剩余可用数加权：从「可用红包池」中等概率抽一个
-    chosen = random.choices(tiers, weights=available, k=1)[0]
+    weights = [max(0, int(t.prob)) for t in avail_tiers]
+    if sum(weights) <= 0:
+        # 仍有名额的档位概率全为 0 → 实际无可抽中的档位
+        raise HTTPException(400, "红包已领完")
+
+    # 按概率加权抽档（random.choices 内部按权重和归一化，即剩余档位按原概率比例分摊）
+    chosen = random.choices(avail_tiers, weights=weights, k=1)[0]
     chosen.reserved_count = int(chosen.reserved_count) + 1
     db.add(chosen)
     db.commit()

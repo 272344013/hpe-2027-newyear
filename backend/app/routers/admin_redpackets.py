@@ -109,6 +109,7 @@ def list_tiers(
             {
                 "id": t.id,
                 "amount_fen": t.amount_fen,
+                "prob": t.prob,
                 "limit_count": t.limit_count,
                 "issued_count": t.issued_count,
                 "reserved_count": t.reserved_count,
@@ -125,7 +126,7 @@ def save_tiers(
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """保存红包档位金额与上限（不改已发放/预占计数）。"""
+    """保存红包档位金额、概率与上限（不改已发放/预占计数）。各档概率之和必须等于 100%。"""
     tiers_in = body.get("tiers")
     if not isinstance(tiers_in, list):
         raise HTTPException(400, "tiers 必须是数组")
@@ -137,17 +138,26 @@ def save_tiers(
         try:
             amount = int(item.get("amount_fen", t.amount_fen))
             limit = int(item.get("limit_count", t.limit_count))
+            prob = int(item.get("prob", t.prob))
         except (TypeError, ValueError):
-            raise HTTPException(400, "金额和数量必须是整数")
+            raise HTTPException(400, "金额、概率和数量必须是整数")
         if amount <= 0:
             raise HTTPException(400, "金额必须大于 0")
         if limit < 0:
             raise HTTPException(400, "数量不能为负")
+        if prob < 0 or prob > 100:
+            raise HTTPException(400, "概率必须是 0-100 的整数（百分比）")
         if limit < t.issued_count + t.reserved_count:
             raise HTTPException(400, f"上限不能小于 已发放 {t.issued_count} + 预占 {t.reserved_count}（合计 {t.issued_count + t.reserved_count}）")
         t.amount_fen = amount
         t.limit_count = limit
+        t.prob = prob
         db.add(t)
+    db.flush()
+    total_prob = sum(int(x.prob) for x in db.query(RedpackTier).all())
+    if total_prob != 100:
+        db.rollback()
+        raise HTTPException(400, f"各档概率之和必须等于 100%（当前合计 {total_prob}%）")
     db.commit()
     return {"ok": True}
 
@@ -158,19 +168,25 @@ def add_tier(
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """新增红包档位：金额(分)与上限，计数从 0 开始。"""
+    """新增红包档位：金额(分)、概率(%)与上限，计数从 0 开始。新增后各档概率合计不能超过 100%。"""
     try:
         amount = int(body.get("amount_fen", 0))
         limit = int(body.get("limit_count", 0))
+        prob = int(body.get("prob", 0))
     except (TypeError, ValueError):
-        raise HTTPException(400, "金额和数量必须是整数")
+        raise HTTPException(400, "金额、概率和数量必须是整数")
     if amount <= 0:
         raise HTTPException(400, "金额必须大于 0")
     if limit < 0:
         raise HTTPException(400, "数量不能为负")
+    if prob < 0 or prob > 100:
+        raise HTTPException(400, "概率必须是 0-100 的整数（百分比）")
     if db.query(RedpackTier).filter(RedpackTier.amount_fen == amount).first():
         raise HTTPException(400, "该金额档位已存在")
-    t = RedpackTier(amount_fen=amount, limit_count=limit, issued_count=0, reserved_count=0)
+    total_prob = sum(int(x.prob) for x in db.query(RedpackTier).all()) + prob
+    if total_prob > 100:
+        raise HTTPException(400, f"新增后各档概率合计为 {total_prob}%，不能超过 100%（请先调低其他档位概率）")
+    t = RedpackTier(amount_fen=amount, prob=prob, limit_count=limit, issued_count=0, reserved_count=0)
     db.add(t)
     db.commit()
     db.refresh(t)
@@ -194,8 +210,8 @@ def delete_tier(
     return {"ok": True}
 
 
-# 默认档位配置：金额（分）、数量上限
-DEFAULT_TIERS = [(1188, 400), (1288, 300), (1688, 200), (1888, 100)]
+# 默认档位配置：金额（分）、数量上限、概率（%）
+DEFAULT_TIERS = [(1188, 400, 40), (1288, 300, 30), (1688, 200, 20), (1888, 100, 10)]
 
 
 @router.post("/tiers/recalibrate")
@@ -228,14 +244,15 @@ def restore_default_tiers(
             kept_extra += 1
         else:
             db.delete(t)
-    for idx, (amount, limit) in enumerate(DEFAULT_TIERS):
+    for idx, (amount, limit, prob) in enumerate(DEFAULT_TIERS):
         if idx < len(targets):
             t = targets[idx]
             t.amount_fen = amount
             t.limit_count = limit
+            t.prob = prob
             db.add(t)
         else:
-            db.add(RedpackTier(amount_fen=amount, limit_count=limit, issued_count=0, reserved_count=0))
+            db.add(RedpackTier(amount_fen=amount, prob=prob, limit_count=limit, issued_count=0, reserved_count=0))
     db.commit()
     msg = "已恢复默认档位配置"
     if kept_extra:
@@ -340,6 +357,7 @@ def list_redpackets(
     tier_stat = [
         {
             "amount_fen": t.amount_fen,
+            "prob": t.prob,
             "limit_count": t.limit_count,
             "issued_count": t.issued_count,
             "reserved_count": t.reserved_count,

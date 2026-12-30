@@ -1022,7 +1022,7 @@ type RedpackStats = {
   unbound_count: number
   tiers: { amount_fen: number; limit_count: number; issued_count: number; reserved_count: number; available: number }[]
 }
-type TierRow = { id: number; amount_fen: number; limit_count: number; issued_count: number; reserved_count: number; available: number }
+type TierRow = { id: number; amount_fen: number; prob: number; limit_count: number; issued_count: number; reserved_count: number; available: number }
 
 function RedpacketsPage() {
   const [list, setList] = useState<RedpackRow[]>([])
@@ -1433,6 +1433,7 @@ function ActivityConfigPage() {
 function TierConfigCard() {
   const [tiers, setTiers] = useState<TierRow[]>([])
   const [amountInputs, setAmountInputs] = useState<Record<number, string>>({})
+  const [probInputs, setProbInputs] = useState<Record<number, string>>({})
   const [tierMsg, setTierMsg] = useState('')
   const [tierBusy, setTierBusy] = useState(false)
 
@@ -1441,10 +1442,14 @@ function TierConfigCard() {
       const td = await api<{ tiers: TierRow[] }>('/api/admin/redpackets/tiers')
       setTiers(td.tiers)
       const amt: Record<number, string> = {}
-      td.tiers.forEach((t) => { amt[t.id] = (t.amount_fen / 100).toFixed(2) })
+      const prb: Record<number, string> = {}
+      td.tiers.forEach((t) => { amt[t.id] = (t.amount_fen / 100).toFixed(2); prb[t.id] = String(t.prob ?? 0) })
       setAmountInputs(amt)
+      setProbInputs(prb)
     } catch (e) { setTierMsg(e instanceof Error ? e.message : '加载档位失败') }
   }, [])
+
+  const probTotal = tiers.reduce((sum, t) => sum + (parseInt(probInputs[t.id] ?? String(t.prob ?? 0), 10) || 0), 0)
 
   useEffect(() => { load() }, [load])
 
@@ -1453,6 +1458,7 @@ function TierConfigCard() {
     const payload = tiers.map((t) => ({
       id: t.id,
       amount_fen: Math.round(parseFloat(amountInputs[t.id] || '0') * 100),
+      prob: parseInt(probInputs[t.id] ?? String(t.prob ?? 0), 10) || 0,
       limit_count: t.limit_count,
     }))
     try {
@@ -1464,7 +1470,7 @@ function TierConfigCard() {
   }
 
   const restoreDefaults = async () => {
-    if (!window.confirm('确认恢复默认设置？\n将重置为：11.88元 400个、12.88元 300个、16.88元 200个、18.88元 100个')) return
+    if (!window.confirm('确认恢复默认设置？\n将重置为：11.88元 概率40% 400个、12.88元 概率30% 300个、16.88元 概率20% 200个、18.88元 概率10% 100个')) return
     setTierBusy(true); setTierMsg('')
     try {
       const d = await api<{ msg?: string }>('/api/admin/redpackets/tiers/restore-defaults', { method: 'POST' })
@@ -1490,6 +1496,10 @@ function TierConfigCard() {
     if (amt === null) return
     const amount = parseFloat(amt)
     if (!amount || amount <= 0) { setTierMsg('金额必须大于 0'); return }
+    const prb = window.prompt('抽中概率（%，整数 0-100），例如 10：', '0')
+    if (prb === null) return
+    const prob = parseInt(prb, 10)
+    if (isNaN(prob) || prob < 0 || prob > 100) { setTierMsg('概率必须是 0-100 的整数'); return }
     const cnt = window.prompt('发放数量上限（个），例如 100：', '100')
     if (cnt === null) return
     const limit = parseInt(cnt, 10)
@@ -1498,7 +1508,7 @@ function TierConfigCard() {
     try {
       await api('/api/admin/redpackets/tiers', {
         method: 'POST',
-        body: { amount_fen: Math.round(amount * 100), limit_count: limit },
+        body: { amount_fen: Math.round(amount * 100), prob, limit_count: limit },
       })
       setTierMsg(`新增档位 ¥${amount.toFixed(2)} 成功`)
       await load()
@@ -1523,7 +1533,7 @@ function TierConfigCard() {
         <h3 style={{ marginBottom: 0 }}>红包档位配置</h3>
       </div>
       <p className="adm-config-desc">
-        设置每档金额（元）与发放数量上限；H5 按剩余数量加权抽取，保存后立即生效。上限不能小于已发放+预占。
+        设置每档金额（元）、抽中概率（%）与发放数量上限（个）；H5 按概率抽取（与剩余数量无关），某档个数用完后不再抽中、其余档按各自概率比例自动分摊。各档概率之和必须等于 100%，保存后立即生效；上限不能小于已发放+预占。
       </p>
       <div className="adm-form-grid" style={{ gridTemplateColumns: '1fr' }}>
         {tiers.map((t, i) => (
@@ -1534,6 +1544,10 @@ function TierConfigCard() {
                 value={amountInputs[t.id] ?? (t.amount_fen / 100).toFixed(2)}
                 onChange={(e) => setAmountInputs((v) => ({ ...v, [t.id]: e.target.value }))} />
               <span>元</span>
+              <input type="number" min="0" max="100" step="1" className="adm-input" aria-label="概率(%)" style={{ width: 78 }}
+                value={probInputs[t.id] ?? String(t.prob ?? 0)}
+                onChange={(e) => setProbInputs((v) => ({ ...v, [t.id]: e.target.value }))} />
+              <span>%</span>
               <input type="number" min={t.issued_count + t.reserved_count} step="1" className="adm-input" aria-label="数量上限"
                 value={t.limit_count}
                 onChange={(e) => setTiers((v) => v.map((x) => x.id === t.id
@@ -1545,6 +1559,9 @@ function TierConfigCard() {
           </div>
         ))}
       </div>
+      <p className="adm-config-desc" style={{ marginTop: 4 }}>
+        当前各档概率合计：<strong style={{ color: probTotal === 100 ? '#00a982' : '#d93025' }}>{probTotal}%</strong>（保存时必须等于 100%）
+      </p>
       {tierMsg && <p className={(tierMsg.startsWith('保存成功') || tierMsg.startsWith('已恢复') || tierMsg.startsWith('已按')) ? 'adm-alert adm-alert--ok' : 'adm-alert adm-alert--err'}>{tierMsg}</p>}
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="adm-btn" onClick={addTier} disabled={tierBusy}>新增档位</button>

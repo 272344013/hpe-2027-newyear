@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from .config import settings
-from .database import Base, SessionLocal, engine, ensure_schema, seed_redpack_tiers
+from .database import Base, SessionLocal, backfill_tier_prob, engine, ensure_schema, seed_redpack_tiers
 from .models import AdminUser, RedpackTier  # noqa: F401  确保模型注册到 Base.metadata
 from .routers import (
     admin_auth, admin_config, admin_login_logs, admin_redpackets, admin_scores, admin_stats, admin_system,
@@ -44,6 +44,7 @@ async def lifespan(app: FastAPI):
         Base.metadata.create_all(engine)
         ensure_schema()
         seed_redpack_tiers()
+        backfill_tier_prob()
         _seed()
         # 启动时按现有红包记录校准档位库存，修正历史上按金额匹配失败/改档位遗留的脏计数
         db = SessionLocal()

@@ -63,6 +63,8 @@ _SCHEMA_PATCHES = (
     # 历史记录按当前档位金额回填一次（匹配不到的老测试金额记录保持 NULL）
     "UPDATE red_packets rp SET tier_id = t.id FROM redpack_tiers t "
     "WHERE rp.tier_id IS NULL AND rp.amount_fen = t.amount_fen",
+    # v0.13：档位抽中概率（百分比整数 0-100），抽档按概率加权、与剩余数量无关
+    "ALTER TABLE redpack_tiers ADD COLUMN IF NOT EXISTS prob INTEGER DEFAULT 0",
 )
 
 
@@ -78,20 +80,34 @@ def seed_redpack_tiers() -> None:
     用户可在后台修改金额/上限；重启只补空表，不再按金额补档（否则改金额后会重复插入默认档）。
     """
     defaults = (
-        (1188, 400),
-        (1288, 300),
-        (1688, 200),
-        (1888, 100),
+        (1188, 400, 40),
+        (1288, 300, 30),
+        (1688, 200, 20),
+        (1888, 100, 10),
     )
     with engine.begin() as conn:
         existing = conn.execute(text("SELECT COUNT(*) FROM redpack_tiers")).scalar_one()
         if existing and existing > 0:
             return
-        for amount_fen, limit_count in defaults:
+        for amount_fen, limit_count, prob in defaults:
             conn.execute(text(
-                "INSERT INTO redpack_tiers (amount_fen, limit_count, issued_count, reserved_count) "
-                "VALUES (:a, :l, 0, 0)"
-            ), {"a": amount_fen, "l": limit_count})
+                "INSERT INTO redpack_tiers (amount_fen, prob, limit_count, issued_count, reserved_count) "
+                "VALUES (:a, :p, :l, 0, 0)"
+            ), {"a": amount_fen, "p": prob, "l": limit_count})
+
+
+def backfill_tier_prob() -> None:
+    """一次性回填档位概率：仅当所有档位概率合计为 0（从未配置过）时，按档位顺序给默认 40/30/20/10。
+    之后后台改成任意值（含某档 0）都不会被重启覆盖。"""
+    with engine.begin() as conn:
+        total = conn.execute(text("SELECT COALESCE(SUM(prob), 0) FROM redpack_tiers")).scalar_one()
+        if int(total) > 0:
+            return
+        rows = conn.execute(text("SELECT id FROM redpack_tiers ORDER BY id")).fetchall()
+        defaults = (40, 30, 20, 10)
+        for i, (tid,) in enumerate(rows):
+            p = defaults[i] if i < len(defaults) else 0
+            conn.execute(text("UPDATE redpack_tiers SET prob = :p WHERE id = :id"), {"p": p, "id": tid})
 
 
 def get_db():
