@@ -86,7 +86,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261230d';
+  var VER = '20261231b';
   var RESUME_FROM_RULES = false;
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
@@ -364,6 +364,7 @@
     game.score = 0;
     game.maxLevel = 1;
     game.roundId = Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+    registerRound(game.roundId);
     game.shuffleLeft = MAX_SHUFFLE;
     game.age = 0;
     game.lastDropLevel = 0;
@@ -776,14 +777,25 @@
     }
   }
 
-  /* 提交成绩：round_id 保证重试只更新同一局记录；失败进入待同步弹窗 */
+  /* 开局登记：让服务器记录本局开始时间（结算时校验上报时长是否虚报）；失败不阻塞游戏 */
+  function registerRound(roundId) {
+    if (!roundId || !localStorage.getItem(TOKEN_KEY)) return;
+    try {
+      api('/api/h5/game/start', { method: 'POST', body: { round_id: roundId } }).catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+
+  /* 提交成绩：round_id 保证重试只更新同一局记录；失败进入待同步弹窗
+     duration_sec=本局有效游戏时长(秒)、drops=本局投放次数，供后端展示与防作弊校验 */
   function submitRound(score, maxLevel, roundId, onDone, onFail) {
     if (!localStorage.getItem(TOKEN_KEY)) {
       onDone({ counted: !ended(), best: Math.max(state.personalBest, score), rank: state.myRank || getRank(score) });
       return;
     }
-    sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: roundId }));
-    api('/api/h5/game/score', { method: 'POST', body: { score: score, round_id: roundId } })
+    var durationSec = Math.max(1, Math.round(game.age || 0));
+    var dropCount = game.thrown || 0;
+    sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: roundId, duration_sec: durationSec, drops: dropCount }));
+    api('/api/h5/game/score', { method: 'POST', body: { score: score, round_id: roundId, duration_sec: durationSec, drops: dropCount } })
       .then(function (d) {
         sessionStorage.removeItem('hpe2027_pending_score');
         var counted = !!d.counted;
@@ -834,7 +846,7 @@
       if (loading) loading.classList.remove('show');
       toast('成绩同步失败，请检查网络后重试本局');
       // 保留待同步成绩，刷新页面后由恢复逻辑重新提交
-      sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: game.roundId }));
+      sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: game.roundId, duration_sec: Math.max(1, Math.round(game.age || 0)), drops: game.thrown || 0 }));
       game.ended = false;
       game.paused = true;
     });

@@ -62,6 +62,19 @@ class GameScore(Base):
     # 该用户首次达到其个人最佳分的时间（用于同分排序：先达到者在前）
     first_reached_at: Mapped["datetime | None"] = mapped_column(DateTime, nullable=True)
     created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+    # 本局有效游戏时长（秒，前端上报，用于展示与防作弊校验）
+    duration_sec: Mapped[int] = mapped_column(Integer, default=0)
+    # 本局投放次数（前端上报，用于防作弊校验）
+    drops: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class GameRound(Base):
+    """开局登记：记录每局 round_id 的服务器开始时间，提交成绩时校验对局时长是否虚报。"""
+    __tablename__ = "game_rounds"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    round_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    started_at: Mapped["datetime | None"] = mapped_column(DateTime, server_default=func.now())
 
 
 class ActivityConfig(Base):

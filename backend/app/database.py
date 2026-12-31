@@ -65,6 +65,11 @@ _SCHEMA_PATCHES = (
     "WHERE rp.tier_id IS NULL AND rp.amount_fen = t.amount_fen",
     # v0.13：档位抽中概率（百分比整数 0-100），抽档按概率加权、与剩余数量无关
     "ALTER TABLE redpack_tiers ADD COLUMN IF NOT EXISTS prob INTEGER DEFAULT 0",
+    # v0.14：成绩记录单局时长/投放次数（后台展示 + 防作弊校验）
+    "ALTER TABLE game_scores ADD COLUMN IF NOT EXISTS duration_sec INTEGER DEFAULT 0",
+    "ALTER TABLE game_scores ADD COLUMN IF NOT EXISTS drops INTEGER DEFAULT 0",
+    # 开局登记按 (用户, round_id) 唯一
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_game_rounds_user_round ON game_rounds(user_id, round_id)",
 )
 
 

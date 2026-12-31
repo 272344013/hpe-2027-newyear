@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import GameScore, H5User
+from ..models import GameRound, GameScore, H5User
 from ..services import leaderboard as board
 from ..services.activity_time import game_counted, status_dict
 
@@ -21,9 +21,75 @@ def activity_status(db: Session = Depends(get_db)):
     return status_dict(db)
 
 
+class RoundIn(BaseModel):
+    round_id: str = Field(min_length=1, max_length=36)
+
+
 class ScoreIn(BaseModel):
     score: int = Field(ge=0, le=100000)
     round_id: str = Field(default="", max_length=36)  # 每局唯一 ID，重试复用
+    duration_sec: int = Field(default=0, ge=0, le=86400)   # 本局有效游戏时长（秒）
+    drops: int = Field(default=0, ge=0, le=50000)          # 本局投放次数
+
+
+# ---- 防作弊阈值（依据游戏机制实测：投放冷却 0.28s → 最多 3.57 次/秒；
+#      单次投放得分上限约 10.5 分（平均 1.5 个单位 × 最多 7 级合并），实测连点器约 23 分/秒）----
+MIN_DROP_INTERVAL = 0.28        # 投放冷却（秒）
+MAX_POINTS_PER_DROP = 12        # 单次投放可折算的最高分（含容差）
+MAX_POINTS_PER_SEC = 25         # 整局平均每秒可得最高分（含容差）
+SCORE_SLACK = 60                # 小分容差
+ELAPSED_SLACK = 5               # 上报时长可超出服务器实际经过时间的秒数容差
+
+
+@router.post("/start")
+def start_round(
+    body: RoundIn,
+    user: H5User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """开局登记：记录该局在服务器侧的开始时间，提交成绩时用来核对上报时长是否虚报。"""
+    rec = (
+        db.query(GameRound)
+        .filter(GameRound.user_id == user.id, GameRound.round_id == body.round_id)
+        .first()
+    )
+    if rec is None:
+        db.add(GameRound(user_id=user.id, round_id=body.round_id, started_at=datetime.now()))
+        try:
+            db.commit()
+        except Exception:  # 并发重复登记：唯一索引冲突，忽略即可
+            db.rollback()
+    return {"ok": True}
+
+
+def _cheat_reason(db: Session, user: H5User, body: ScoreIn, now: datetime) -> str:
+    """返回成绩异常原因；空串表示通过校验。"""
+    score, dur, drops = body.score, body.duration_sec, body.drops
+    if score <= 0:
+        return ""
+    # 0) 服务器侧开局时间锚点：上报时长不能超过真实经过的时间
+    if body.round_id:
+        rnd = (
+            db.query(GameRound)
+            .filter(GameRound.user_id == user.id, GameRound.round_id == body.round_id)
+            .first()
+        )
+        if rnd is not None and rnd.started_at is not None:
+            elapsed = (now - rnd.started_at).total_seconds()
+            if dur > elapsed + ELAPSED_SLACK:
+                return "对局时长异常"
+    # 1) 投放次数不能超过冷却允许的上限
+    if drops > int(dur / MIN_DROP_INTERVAL) + 3:
+        return "投放次数异常"
+    # 2) 分数与投放次数不匹配（每次投放最多约 10.5 分）
+    if drops > 0 and score > drops * MAX_POINTS_PER_DROP + SCORE_SLACK:
+        return "得分与投放次数不匹配"
+    if drops == 0 and score > SCORE_SLACK:
+        return "得分与投放次数不匹配"
+    # 3) 分数与对局时长不匹配（整局平均每秒最多约 25 分）
+    if score > dur * MAX_POINTS_PER_SEC + SCORE_SLACK:
+        return "得分与对局时长不匹配"
+    return ""
 
 
 @router.post("/score")
@@ -34,6 +100,10 @@ def submit_score(
 ):
     if status_dict(db)["game"] == "before":
         raise HTTPException(400, "游戏尚未开始")
+    # 防作弊校验：时长/投放次数/得分速率异常直接拒收，不写入成绩
+    reason = _cheat_reason(db, user, body, datetime.now())
+    if reason:
+        raise HTTPException(400, f"成绩异常（{reason}），本局成绩未计入排行榜")
     counted = game_counted(db)  # 按结算时间判定是否计榜
     # 同一局重复提交：只更新本条记录，不新增（B06 重试不产生重复成绩）
     rec = None
@@ -49,6 +119,7 @@ def submit_score(
             user_id=user.id, score=body.score,
             round_id=body.round_id, counted=counted,
             first_reached_at=reached,
+            duration_sec=body.duration_sec, drops=body.drops,
         )
         db.add(rec)
     else:
@@ -59,6 +130,8 @@ def submit_score(
             rec.first_reached_at = reached
         rec.score = body.score
         rec.counted = counted
+        rec.duration_sec = body.duration_sec
+        rec.drops = body.drops
         db.add(rec)
     db.commit()
     board.invalidate()  # 新成绩立即反映到本进程的排行榜缓存

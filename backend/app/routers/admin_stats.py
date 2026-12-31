@@ -19,7 +19,7 @@ from ..models import GameScore, H5User, LoginLog
 router = APIRouter(prefix="/api/admin/stats", tags=["admin-stats"])
 
 NO_REGION = "（未填写地区）"
-AWARD_QUOTA = 30  # 实物奖名额；需求文档标注待定，当前按既有口径 30 名展示
+AWARD_QUOTA = 100  # 实物奖名额：前 1–30 名 E羊绝尘奖 + 31–100 名 E羊风采奖，实物奖入围线第 100 名
 
 
 def _valid_score_q():
@@ -126,10 +126,6 @@ def daily_report(
         f"累计登录员工：{total_login}人；今日新增登录：{today_login}人。",
         f"累计有效参与员工：{valid_players}人；累计挑战：{challenges}次。",
     ]
-    # 不足 3 人只显示实际名次
-    for i, (nickname, real_name, score) in enumerate(rows[:3], start=1):
-        who = nickname or real_name or "匿名"
-        lines.append(f"积分榜第{i}名：{who}，{int(score)}分。")
     # 奖项名额未定时不显示入围线；人数不足名额显示「尚未满额」
     if AWARD_QUOTA > 0:
         if len(rows) < AWARD_QUOTA:

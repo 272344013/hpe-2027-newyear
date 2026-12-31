@@ -31,6 +31,17 @@ def _rank_subqueries(db, valid):
     return best, reach
 
 
+def _best_duration_subquery(db, valid, best):
+    """个人最高分那局的对局时长（秒）；同分多局取最长一局。"""
+    return (
+        db.query(GameScore.user_id, func.max(GameScore.duration_sec).label("dur"))
+        .join(best, (GameScore.user_id == best.c.user_id) & (GameScore.score == best.c.best))
+        .filter(valid)
+        .group_by(GameScore.user_id)
+        .subquery()
+    )
+
+
 @router.get("/leaderboard")
 def leaderboard(
     limit: int = Query(20, le=100),
@@ -40,10 +51,12 @@ def leaderboard(
     """按每人最高分排名（只算有效积分，同分按首次达分时间，不设条数上限）。"""
     valid = (GameScore.counted.is_(True)) & (GameScore.score > 0)
     best, reach = _rank_subqueries(db, valid)
+    dur = _best_duration_subquery(db, valid, best)
     rows = (
-        db.query(H5User, best.c.best, reach.c.reached_at)
+        db.query(H5User, best.c.best, reach.c.reached_at, dur.c.dur)
         .join(best, best.c.user_id == H5User.id)
         .outerjoin(reach, reach.c.user_id == H5User.id)
+        .outerjoin(dur, dur.c.user_id == H5User.id)
         .order_by(best.c.best.desc(), reach.c.reached_at.asc(), H5User.id.asc())
         .all()  # 放开条数
     )
@@ -51,8 +64,9 @@ def leaderboard(
         "list": [
             {"rank": i + 1, "user_id": u.id, "eid": u.eid, "email": u.email,
              "roster_name": u.roster_name or "", "roster_region": u.roster_region or "",
-             "name": u.roster_name or u.name, "best": int(b)}
-            for i, (u, b, _reached) in enumerate(rows)
+             "name": u.roster_name or u.name, "best": int(b),
+             "duration_sec": int(d or 0)}
+            for i, (u, b, _reached, d) in enumerate(rows)
         ]
     }
 
@@ -62,6 +76,7 @@ def list_scores(
     user_id: int = 0,
     page: int = 1,
     size: int = Query(50, le=500),
+    sort: str = Query("time"),  # time=按时间倒序（默认）；score=按积分降序
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -69,8 +84,9 @@ def list_scores(
     if user_id:
         q = q.filter(GameScore.user_id == user_id)
     total = q.count()
+    order = (GameScore.score.desc(), GameScore.id.asc()) if sort == "score" else (GameScore.id.desc(),)
     rows = (
-        q.order_by(GameScore.id.desc())
+        q.order_by(*order)
         .offset((page - 1) * size)
         .limit(size)
         .all()
@@ -83,6 +99,8 @@ def list_scores(
                 "roster_name": u.roster_name or "", "roster_region": u.roster_region or "",
                 "nickname": u.nickname or "", "name": u.name,
                 "score": s.score,
+                "duration_sec": int(s.duration_sec or 0),
+                "drops": int(s.drops or 0),
                 "created_at": s.created_at.strftime("%Y-%m-%d %H:%M:%S") if s.created_at else "",
             }
             for s, u in rows
@@ -142,30 +160,35 @@ def delete_score(
 @router.get("/export")
 def export_scores(
     type: str = "lb",  # lb=排行榜 list=成绩明细
+    sort: str = Query("time"),  # 明细导出排序：time=按时间倒序；score=按积分降序
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     if type == "list":
+        order = (GameScore.score.desc(), GameScore.id.asc()) if sort == "score" else (GameScore.id.desc(),)
         rows = (
             db.query(GameScore, H5User).join(H5User, H5User.id == GameScore.user_id)
-            .order_by(GameScore.id.desc()).all()
+            .order_by(*order).all()
         )
         return csv_response(
             "成绩明细.csv",
-            ["ID", "EID", "邮箱", "名单姓名", "所属地区", "昵称", "收件人", "手机号", "省份", "城市", "区县", "详细地址", "得分", "时间"],
+            ["ID", "EID", "邮箱", "名单姓名", "所属地区", "昵称", "收件人", "手机号", "省份", "城市", "区县", "详细地址", "得分", "时长(秒)", "投放次数", "时间"],
             [
                 [s.id, u.eid, u.email, u.roster_name or "", u.roster_region or "", u.nickname, u.name, u.phone,
                  u.province, u.city, u.district, u.address, s.score,
+                 int(s.duration_sec or 0), int(s.drops or 0),
                  s.created_at.strftime("%Y-%m-%d %H:%M:%S") if s.created_at else ""]
                 for s, u in rows
             ],
         )
     valid = (GameScore.counted.is_(True)) & (GameScore.score > 0)
     best, reach = _rank_subqueries(db, valid)
+    dur = _best_duration_subquery(db, valid, best)
     rows = (
-        db.query(H5User, best.c.best)
+        db.query(H5User, best.c.best, dur.c.dur)
         .join(best, best.c.user_id == H5User.id)
         .outerjoin(reach, reach.c.user_id == H5User.id)
+        .outerjoin(dur, dur.c.user_id == H5User.id)
         .order_by(best.c.best.desc(), reach.c.reached_at.asc(), H5User.id.asc())
         .all()
     )
@@ -183,10 +206,10 @@ def export_scores(
     return csv_response(
         "获奖名单.csv",
         ["名次", "奖项", "EID", "邮箱", "名单姓名", "所属地区", "昵称", "收件人", "手机号",
-         "省份", "城市", "区县", "详细地址", "最高分", "收件信息缺失项"],
+         "省份", "城市", "区县", "详细地址", "最高分", "最高分时长(秒)", "收件信息缺失项"],
         [
             [i + 1, _award(i + 1), u.eid, u.email, u.roster_name or "", u.roster_region or "", u.nickname,
-             u.name, u.phone, u.province, u.city, u.district, u.address, int(b), _missing(u)]
-            for i, (u, b) in enumerate(rows)
+             u.name, u.phone, u.province, u.city, u.district, u.address, int(b), int(d or 0), _missing(u)]
+            for i, (u, b, d) in enumerate(rows)
         ],
     )

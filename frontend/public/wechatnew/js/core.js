@@ -4,7 +4,7 @@
   'use strict';
 
   var HPE = window.HPE = window.HPE || {};
-  var V = '20261230d';
+  var V = '20261231b';
 
   var KEY_USER = 'hpe2027.b2.user';
   var KEY_ADDR = 'hpe2027.b2.addr';
@@ -182,6 +182,7 @@
   };
   HPE.start = function () {
     if (started) return;
+    if (window.__HPE_WX_ONLY_BLOCKED__) return;  /* 非手机微信环境：仅展示拦截页，不启动活动 */
     started = true;
     bindAudioOnce();
     var user = HPE.user();

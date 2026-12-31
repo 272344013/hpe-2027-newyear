@@ -5,8 +5,33 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <title>2027 HPE 新年活动</title>
-<link rel="stylesheet" href="css/style.css?v=20261230d">
-<link rel="stylesheet" href="css/b2.css?v=20261230d">
+<script>
+  /* 仅允许手机微信内打开：非手机微信环境（电脑浏览器、PC 微信、平板等）渲染拦截页并阻止活动脚本启动 */
+  (function () {
+    var ua = navigator.userAgent || '';
+    var isWx = /MicroMessenger/i.test(ua);
+    var isPhone = !/iPad/i.test(ua) && (/iPhone|iPod/i.test(ua) || (/Android/i.test(ua) && /Mobile/i.test(ua)));
+    if (isWx && isPhone) return;
+    window.__HPE_WX_ONLY_BLOCKED__ = true;
+    function render() {
+      var mask = document.getElementById('resMask');
+      if (mask && mask.parentNode) mask.parentNode.removeChild(mask);
+      var d = document.createElement('div');
+      d.id = 'wxOnlyBlock';
+      d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#b31c1c;display:flex;align-items:center;justify-content:center;text-align:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;';
+      d.innerHTML = '<div style="padding:0 32px;">' +
+        '<div style="font-size:22px;font-weight:700;color:#ffe6a3;letter-spacing:2px;">2027 HPE 新年活动</div>' +
+        '<div style="margin-top:18px;font-size:16px;line-height:1.8;color:#fff;">请在手机微信中打开本活动</div>' +
+        '<div style="margin-top:10px;font-size:13px;line-height:1.8;color:rgba(255,255,255,.72);">请使用微信扫描活动二维码，或在微信内点击活动链接进入</div>' +
+        '</div>';
+      document.body.appendChild(d);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
+    else render();
+  })();
+</script>
+<link rel="stylesheet" href="css/style.css?v=20261231b">
+<link rel="stylesheet" href="css/b2.css?v=20261231b">
 <script>
   /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起 */
   (function () {
@@ -1151,21 +1176,21 @@
   </div>
 </div>
 </div>
-<script src="js/core.js?v=20261230d"></script>
+<script src="js/core.js?v=20261231b"></script>
 <script src="js/china-area.js?v=20261217w"></script>
-<script src="js/game-audio.js?v=20261230d"></script>
-<script src="js/page-loading.js?v=20261230d"></script>
-<script src="js/page-login.js?v=20261230d"></script>
-<script src="js/page-home.js?v=20261230d"></script>
-<script src="js/page-address.js?v=20261230d"></script>
-<script src="js/page-rules.js?v=20261230d"></script>
-<script src="js/page-redpacket.js?v=20261230d"></script>
-<script src="js/page-redpacket-result.js?v=20261230d"></script>
-<script src="js/page-rank.js?v=20261230d"></script>
-<script src="js/page-result.js?v=20261230d"></script>
-<script src="js/page-share.js?v=20261230d"></script>
-<script src="js/game-start.js?v=20261230d"></script>
-<script src="js/play.js?v=20261230d"></script>
+<script src="js/game-audio.js?v=20261231b"></script>
+<script src="js/page-loading.js?v=20261231b"></script>
+<script src="js/page-login.js?v=20261231b"></script>
+<script src="js/page-home.js?v=20261231b"></script>
+<script src="js/page-address.js?v=20261231b"></script>
+<script src="js/page-rules.js?v=20261231b"></script>
+<script src="js/page-redpacket.js?v=20261231b"></script>
+<script src="js/page-redpacket-result.js?v=20261231b"></script>
+<script src="js/page-rank.js?v=20261231b"></script>
+<script src="js/page-result.js?v=20261231b"></script>
+<script src="js/page-share.js?v=20261231b"></script>
+<script src="js/game-start.js?v=20261231b"></script>
+<script src="js/play.js?v=20261231b"></script>
 <script>
 (function () {
   var mask = document.getElementById('resMask');
