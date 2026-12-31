@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ..csv_utils import csv_response
 from ..database import get_db
 from ..deps import get_current_admin
-from ..models import GameScore, H5User
+from ..models import GameReject, GameScore, H5User
 
 router = APIRouter(prefix="/api/admin/scores", tags=["admin-scores"])
 
@@ -18,7 +18,7 @@ SUSPECT_RATE_PER_SEC = 25     # 分/秒：达到即脚本级
 SUSPECT_PER_DROP = 12         # 分/次投放
 SUSPECT_DROP_INTERVAL = 0.28  # 投放冷却（秒）
 SUSPECT_SCORE_SLACK = 60
-SUSPECT_LEGACY_SCORE = 10000  # 旧记录（无时长/投放数据）：单局 ≥1 万分列可疑（正式样本中位 2463、95% ≤ 6333）
+SUSPECT_SCORE_LINE = 4000     # 单局得分超过 4000 分即标可疑（与提交拦截上限同口径）
 
 
 def _suspect(score, dur, drops) -> str:
@@ -26,6 +26,8 @@ def _suspect(score, dur, drops) -> str:
     score, dur, drops = int(score or 0), int(dur or 0), int(drops or 0)
     if score <= 0:
         return ""
+    if score > SUSPECT_SCORE_LINE:
+        return f"得分超过{SUSPECT_SCORE_LINE}分"
     if dur > 0:
         if score > dur * SUSPECT_RATE_PER_SEC + SUSPECT_SCORE_SLACK:
             return f"得分速率异常（超过{SUSPECT_RATE_PER_SEC}分/秒）"
@@ -36,9 +38,19 @@ def _suspect(score, dur, drops) -> str:
         if drops > int(dur / SUSPECT_DROP_INTERVAL) + 3:
             return "投放次数异常（超过冷却上限）"
         return ""
-    if score >= SUSPECT_LEGACY_SCORE:
-        return f"高分且无时长数据（≥{SUSPECT_LEGACY_SCORE}分）"
     return ""
+
+
+def _kw_filter(q, keyword: str):
+    """关键词模糊查询：EID / 名单姓名 / 收件人姓名 / 收件人手机号 / 昵称。"""
+    kw = (keyword or "").strip()
+    if not kw:
+        return q
+    like = f"%{kw}%"
+    return q.filter(
+        (H5User.eid.ilike(like)) | (H5User.roster_name.ilike(like)) | (H5User.name.ilike(like))
+        | (H5User.phone.ilike(like)) | (H5User.nickname.ilike(like))
+    )
 
 
 def _rank_subqueries(db, valid):
@@ -84,6 +96,7 @@ def _best_drops_subquery(db, valid, best):
 @router.get("/leaderboard")
 def leaderboard(
     limit: int = Query(20, le=100),
+    keyword: str = "",
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -101,6 +114,13 @@ def leaderboard(
         .order_by(best.c.best.desc(), reach.c.reached_at.asc(), H5User.id.asc())
         .all()  # 放开条数
     )
+    kw = (keyword or "").strip().lower()
+
+    def _match(u: H5User) -> bool:
+        if not kw:
+            return True
+        return any(kw in (v or "").lower() for v in (u.eid, u.roster_name, u.name, u.phone, u.nickname))
+
     return {
         "list": [
             {"rank": i + 1, "user_id": u.id, "eid": u.eid, "email": u.email,
@@ -108,7 +128,7 @@ def leaderboard(
              "name": u.roster_name or u.name, "best": int(b),
              "duration_sec": int(d or 0), "drops": int(dr or 0),
              "suspect": _suspect(b, d, dr)}
-            for i, (u, b, _reached, d, dr) in enumerate(rows)
+            for i, (u, b, _reached, d, dr) in enumerate(rows) if _match(u)
         ]
     }
 
@@ -116,6 +136,7 @@ def leaderboard(
 @router.get("")
 def list_scores(
     user_id: int = 0,
+    keyword: str = "",
     page: int = 1,
     size: int = Query(50, le=500),
     sort: str = Query("time"),  # time=按时间倒序（默认）；score=按积分降序
@@ -125,6 +146,7 @@ def list_scores(
     q = db.query(GameScore, H5User).join(H5User, H5User.id == GameScore.user_id)
     if user_id:
         q = q.filter(GameScore.user_id == user_id)
+    q = _kw_filter(q, keyword)
     total = q.count()
     order = (GameScore.score.desc(), GameScore.id.asc()) if sort == "score" else (GameScore.id.desc(),)
     rows = (
@@ -200,19 +222,60 @@ def delete_score(
     return {"ok": True}
 
 
+@router.get("/rejected")
+def list_rejected(
+    keyword: str = "",
+    page: int = 1,
+    size: int = Query(50, le=500),
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """被拦截的成绩提交记录（得分超上限 / 凭证异常 / 速率异常等）。"""
+    q = _kw_filter(
+        db.query(GameReject, H5User).join(H5User, H5User.id == GameReject.user_id), keyword
+    )
+    total = q.count()
+    rows = (
+        q.order_by(GameReject.id.desc()).offset((page - 1) * size).limit(size).all()
+    )
+    return {
+        "total": total, "page": page, "size": size,
+        "list": [
+            {
+                "id": r.id, "eid": u.eid, "roster_name": u.roster_name or "",
+                "nickname": u.nickname or "", "name": u.name, "phone": u.phone or "",
+                "score": r.score, "duration_sec": int(r.duration_sec or 0),
+                "drops": int(r.drops or 0), "reason": r.reason,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S") if r.created_at else "",
+            }
+            for r, u in rows
+        ],
+    }
+
+
+@router.delete("/rejected/clear")
+def clear_rejected(
+    _: object = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """清空全部拦截记录。"""
+    deleted = db.query(GameReject).delete(synchronize_session=False)
+    db.commit()
+    return {"ok": True, "deleted": deleted}
+
+
 @router.get("/export")
 def export_scores(
     type: str = "lb",  # lb=排行榜 list=成绩明细
     sort: str = Query("time"),  # 明细导出排序：time=按时间倒序；score=按积分降序
+    keyword: str = "",
     _: object = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     if type == "list":
         order = (GameScore.score.desc(), GameScore.id.asc()) if sort == "score" else (GameScore.id.desc(),)
-        rows = (
-            db.query(GameScore, H5User).join(H5User, H5User.id == GameScore.user_id)
-            .order_by(*order).all()
-        )
+        q = db.query(GameScore, H5User).join(H5User, H5User.id == GameScore.user_id)
+        rows = _kw_filter(q, keyword).order_by(*order).all()
         return csv_response(
             "成绩明细.csv",
             ["ID", "EID", "邮箱", "名单姓名", "所属地区", "昵称", "收件人", "手机号", "省份", "城市", "区县", "详细地址", "得分", "时长(秒)", "投放次数", "时间"],
@@ -228,10 +291,10 @@ def export_scores(
     best, reach = _rank_subqueries(db, valid)
     dur = _best_duration_subquery(db, valid, best)
     rows = (
-        db.query(H5User, best.c.best, dur.c.dur)
-        .join(best, best.c.user_id == H5User.id)
-        .outerjoin(reach, reach.c.user_id == H5User.id)
-        .outerjoin(dur, dur.c.user_id == H5User.id)
+        _kw_filter(db.query(H5User, best.c.best, dur.c.dur)
+                   .join(best, best.c.user_id == H5User.id)
+                   .outerjoin(reach, reach.c.user_id == H5User.id)
+                   .outerjoin(dur, dur.c.user_id == H5User.id), keyword)
         .order_by(best.c.best.desc(), reach.c.reached_at.asc(), H5User.id.asc())
         .all()
     )

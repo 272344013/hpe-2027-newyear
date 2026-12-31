@@ -30,8 +30,8 @@
     else render();
   })();
 </script>
-<link rel="stylesheet" href="css/style.css?v=20261231b">
-<link rel="stylesheet" href="css/b2.css?v=20261231b">
+<link rel="stylesheet" href="css/style.css?v=20261231e">
+<link rel="stylesheet" href="css/b2.css?v=20261231e">
 <script>
   /* iOS 微信加载时底部会出现原生的前进/后退工具栏（白条 + &lt; &gt;）；加载完成后自动收起 */
   (function () {
@@ -443,6 +443,9 @@
 
             <div class="b2-t b2-p10-h">微信收款</div>
             <div class="b2-t b2-p10-p">「已领取」表示红包已发放。请您在发放后 24 小时内通过微信收款，逾期不予补发。到账以微信提示「已存入零钱」为准。</div>
+
+            <div class="b2-t b2-p10-h">公平游戏</div>
+            <div class="b2-t b2-p10-p">请大家公平参与，凭实力赢取好运！本次活动禁止使用外挂、脚本或其他非正常手段获取积分。系统已启用防作弊机制，经核查确认的异常成绩将予以取消。如对成绩有异议，请将完整、有效的本局游戏录屏发送至活动组委会邮箱 hpechina.employeecommunications@hpe.com，以便进一步核实。</div>
 
             <div class="b2-t b2-p10-h">活动咨询</div>
             <div class="b2-t b2-p10-p">如有疑问，请发邮件至 hpechina.employeecommunications@hpe.com。<br>本次活动最终解释权归 HPE 人力资源部所有。</div>
@@ -938,6 +941,20 @@
         </div>
         </div>
       </div>
+
+      <!-- 成绩异常（后端拒收） -->
+      <div class="modal-layer modal-layer--abnormal" id="modal-abnormal">
+        <div class="modal-mask"></div>
+        <div class="modal-box">
+        <img class="modal-panel" src="images/modal.webp" alt="">
+        <div class="txt ink modal-title">成绩异常</div>
+        <div class="txt ink modal-body">系统检测到本局游戏成绩异常，本局成绩将不计入排行榜。<br>如有异议，请将完整、有效的本局游戏录屏发送至活动组委会邮箱 hpechina.employeecommunications@hpe.com，以便进一步核实。</div>
+        <div class="btn btn-red modal-btn mb-single" data-act="abnormal-ok">
+          <img class="btn-base" src="images/button-red.webp" alt="">
+          <span class="btn-label">知道了</span>
+        </div>
+        </div>
+      </div>
     </section>
 
     <!-- 背景音乐开关 -->
@@ -1176,21 +1193,21 @@
   </div>
 </div>
 </div>
-<script src="js/core.js?v=20261231b"></script>
+<script src="js/core.js?v=20261231e"></script>
 <script src="js/china-area.js?v=20261217w"></script>
-<script src="js/game-audio.js?v=20261231b"></script>
-<script src="js/page-loading.js?v=20261231b"></script>
-<script src="js/page-login.js?v=20261231b"></script>
-<script src="js/page-home.js?v=20261231b"></script>
-<script src="js/page-address.js?v=20261231b"></script>
-<script src="js/page-rules.js?v=20261231b"></script>
-<script src="js/page-redpacket.js?v=20261231b"></script>
-<script src="js/page-redpacket-result.js?v=20261231b"></script>
-<script src="js/page-rank.js?v=20261231b"></script>
-<script src="js/page-result.js?v=20261231b"></script>
-<script src="js/page-share.js?v=20261231b"></script>
-<script src="js/game-start.js?v=20261231b"></script>
-<script src="js/play.js?v=20261231b"></script>
+<script src="js/game-audio.js?v=20261231e"></script>
+<script src="js/page-loading.js?v=20261231e"></script>
+<script src="js/page-login.js?v=20261231e"></script>
+<script src="js/page-home.js?v=20261231e"></script>
+<script src="js/page-address.js?v=20261231e"></script>
+<script src="js/page-rules.js?v=20261231e"></script>
+<script src="js/page-redpacket.js?v=20261231e"></script>
+<script src="js/page-redpacket-result.js?v=20261231e"></script>
+<script src="js/page-rank.js?v=20261231e"></script>
+<script src="js/page-result.js?v=20261231e"></script>
+<script src="js/page-share.js?v=20261231e"></script>
+<script src="js/game-start.js?v=20261231e"></script>
+<script src="js/play.js?v=20261231e"></script>
 <script>
 (function () {
   var mask = document.getElementById('resMask');

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..csv_utils import csv_response
 from ..database import get_db
 from ..deps import get_current_admin, require_admin
-from ..models import GameScore, H5User, RedPacket
+from ..models import GameReject, GameScore, H5User, RedPacket
 
 router = APIRouter(prefix="/api/admin/users", tags=["admin-users"])
 
@@ -209,6 +209,7 @@ def _delete_users_only(db: Session, users: list[H5User]) -> tuple[int, int]:
     blocked: set[int] = set()
     if ids:
         blocked |= {r.user_id for r in db.query(GameScore.user_id).filter(GameScore.user_id.in_(ids)).all()}
+        blocked |= {r.user_id for r in db.query(GameReject.user_id).filter(GameReject.user_id.in_(ids)).all()}
         blocked |= {r.user_id for r in db.query(RedPacket.user_id).filter(RedPacket.user_id.in_(ids)).all()}
     deleted = skipped = 0
     for u in users:
@@ -257,6 +258,7 @@ def delete_user(user_id: int, _: object = Depends(require_admin), db: Session = 
     if u is None:
         raise HTTPException(404, "用户不存在")
     has_data = db.query(GameScore).filter(GameScore.user_id == u.id).first() or \
+        db.query(GameReject).filter(GameReject.user_id == u.id).first() or \
         db.query(RedPacket).filter(RedPacket.user_id == u.id).first()
     if has_data:
         raise HTTPException(400, "该用户已有游戏成绩/红包记录，不能删除（可改为停用）")

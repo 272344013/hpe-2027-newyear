@@ -47,6 +47,11 @@ type RedpackRow = {
 
 type LbRow = { rank: number; user_id: number; eid: string; email: string; roster_name: string; roster_region: string; name: string; best: number; duration_sec?: number; drops?: number; suspect?: string }
 
+type RejectRow = {
+  id: number; eid: string; roster_name: string; nickname: string; name: string; phone: string
+  score: number; duration_sec?: number; drops?: number; reason: string; created_at: string
+}
+
 /* 对局时长展示：秒 → 「X分Y秒」；0/空显示 — */
 function fmtDur(sec?: number): string {
   const n = Math.max(0, Math.round(sec || 0))
@@ -585,7 +590,7 @@ function LoginLogsPage() {
         <div className="adm-rp-grid">
           <div className="adm-rp-field adm-rp-field--span2">
             <span className="adm-rp-filter-label">关键词</span>
-            <input className="adm-input" placeholder="搜索 EID/姓名/邮箱" value={keyword}
+            <input className="adm-input" placeholder="搜索 EID/名单姓名/收件人/手机号/昵称/邮箱" value={keyword}
               onChange={(e) => { setKeyword(e.target.value); setPage(1) }} />
           </div>
           <div className="adm-rp-field adm-rp-field--span2">
@@ -921,25 +926,43 @@ function DailyPage() {
 }
 
 function ScoresPage() {
-  const [tab, setTab] = useState<'lb' | 'list'>('lb')
+  const [tab, setTab] = useState<'lb' | 'list' | 'rej'>('lb')
   const [lb, setLb] = useState<LbRow[]>([])
   const [list, setList] = useState<ScoreRow[]>([])
+  const [rej, setRej] = useState<RejectRow[]>([])
+  const [rejTotal, setRejTotal] = useState(0)
+  const [keyword, setKeyword] = useState('')
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<'time' | 'score'>('time')
   const sel = useSelection()
 
   const loadLb = useCallback(async () => {
-    const data = await api<{ list: LbRow[] }>('/api/admin/scores/leaderboard?limit=50')
+    const data = await api<{ list: LbRow[] }>(`/api/admin/scores/leaderboard?limit=50&keyword=${encodeURIComponent(keyword)}`)
     setLb(data.list)
-  }, [])
+  }, [keyword])
   const loadList = useCallback(async () => {
-    const data = await api<{ total: number; list: ScoreRow[] }>(`/api/admin/scores?page=${page}&size=50&sort=${sort}`)
+    const data = await api<{ total: number; list: ScoreRow[] }>(`/api/admin/scores?page=${page}&size=50&sort=${sort}&keyword=${encodeURIComponent(keyword)}`)
     setList(data.list)
     setTotal(data.total)
-  }, [page, sort])
+  }, [page, sort, keyword])
+  const loadRej = useCallback(async () => {
+    const data = await api<{ total: number; list: RejectRow[] }>(`/api/admin/scores/rejected?page=${page}&size=50&keyword=${encodeURIComponent(keyword)}`)
+    setRej(data.list)
+    setRejTotal(data.total)
+  }, [page, keyword])
 
-  useEffect(() => { if (tab === 'lb') loadLb(); else loadList() }, [tab, loadLb, loadList])
+  useEffect(() => {
+    if (tab === 'lb') loadLb()
+    else if (tab === 'list') loadList()
+    else loadRej()
+  }, [tab, loadLb, loadList, loadRej])
+
+  const clearRejected = async () => {
+    if (!confirm('确认清空全部异常拦截记录？')) return
+    try { await api('/api/admin/scores/rejected/clear', { method: 'DELETE' }); loadRej() }
+    catch (e) { alert(e instanceof Error ? e.message : '清空失败') }
+  }
 
   const batchDelete = async () => {
     if (await runBatch('/api/admin/scores/batch-delete', { method: 'POST', body: { ids: sel.selected } },
@@ -962,18 +985,26 @@ function ScoresPage() {
     <section>
       <div className="adm-filters">
         <div className="adm-tabs">
-          <button className={tab === 'lb' ? 'on' : ''} onClick={() => { sel.clear(); setTab('lb') }}>排行榜</button>
-          <button className={tab === 'list' ? 'on' : ''} onClick={() => { sel.clear(); setTab('list') }}>成绩明细</button>
+          <button className={tab === 'lb' ? 'on' : ''} onClick={() => { sel.clear(); setPage(1); setTab('lb') }}>排行榜</button>
+          <button className={tab === 'list' ? 'on' : ''} onClick={() => { sel.clear(); setPage(1); setTab('list') }}>成绩明细</button>
+          <button className={tab === 'rej' ? 'on' : ''} onClick={() => { sel.clear(); setPage(1); setTab('rej') }}>异常拦截</button>
         </div>
+        <input className="adm-input" placeholder="搜索 EID/名单姓名/收件人/手机号/昵称" value={keyword}
+          onChange={(e) => { setKeyword(e.target.value); setPage(1) }} />
         {tab === 'list' && (
           <button className="adm-btn adm-btn--ghost" onClick={() => { setPage(1); setSort(sort === 'score' ? 'time' : 'score') }}>
             {sort === 'score' ? '✓ 按积分降序（点击恢复按时间）' : '按积分降序'}
           </button>
         )}
-        <button className="adm-btn adm-btn--ghost" onClick={async () => {
-          try { await download(`/api/admin/scores/export?type=${tab}${tab === 'list' ? `&sort=${sort}` : ''}`, tab === 'lb' ? '游戏排行榜.csv' : '成绩明细.csv') }
-          catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
-        }}>导出</button>
+        {tab === 'rej' && (
+          <button className="adm-btn adm-btn--ghost" onClick={clearRejected}>清空拦截记录</button>
+        )}
+        {tab !== 'rej' && (
+          <button className="adm-btn adm-btn--ghost" onClick={async () => {
+            try { await download(`/api/admin/scores/export?type=${tab}${tab === 'list' ? `&sort=${sort}` : ''}&keyword=${encodeURIComponent(keyword)}`, tab === 'lb' ? '游戏排行榜.csv' : '成绩明细.csv') }
+            catch (e) { alert(e instanceof Error ? e.message : '导出失败') }
+          }}>导出</button>
+        )}
       </div>
       <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="游戏成绩" />
       {tab === 'lb' && (
@@ -1023,6 +1054,32 @@ function ScoresPage() {
             </table>
           </div>
           <Pagination page={page} size={50} total={total} onChange={setPage} />
+        </>
+      )}
+      {tab === 'rej' && (
+        <>
+          <div className="adm-table-wrap">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  <th>ID</th><th>时间</th><th>EID</th><th>名单姓名</th><th>昵称</th><th>收件人</th><th>手机号</th><th>得分</th><th>时长</th><th>投放次数</th><th>拦截原因</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rej.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.id}</td><td>{r.created_at}</td><td className="adm-mono">{r.eid}</td>
+                    <td>{r.roster_name || '—'}</td><td>{r.nickname || '—'}</td>
+                    <td>{r.name || '—'}</td><td>{r.phone || '—'}</td>
+                    <td className="adm-score-cell">{r.score}</td><td>{fmtDur(r.duration_sec)}</td><td>{r.drops || 0}</td>
+                    <td><span className="adm-badge adm-badge--err">{r.reason || '—'}</span></td>
+                  </tr>
+                ))}
+                {!rej.length && <tr><td colSpan={11} className="adm-table__placeholder">暂无拦截记录</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={page} size={50} total={rejTotal} onChange={setPage} />
         </>
       )}
     </section>

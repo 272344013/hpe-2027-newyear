@@ -15,7 +15,10 @@ router = APIRouter(prefix="/api/admin", tags=["admin-login-logs"])
 def _apply_filters(q, keyword: str, date_from: str, date_to: str, is_first: int | None = None):
     if keyword.strip():
         kw = f"%{keyword.strip()}%"
-        q = q.filter((H5User.name.ilike(kw)) | (H5User.eid.ilike(kw)) | (H5User.email.ilike(kw)))
+        q = q.filter(
+            (H5User.eid.ilike(kw)) | (H5User.roster_name.ilike(kw)) | (H5User.name.ilike(kw))
+            | (H5User.phone.ilike(kw)) | (H5User.nickname.ilike(kw)) | (H5User.email.ilike(kw))
+        )
     if date_from:
         try:
             d = date.fromisoformat(date_from)

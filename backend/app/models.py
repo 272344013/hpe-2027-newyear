@@ -77,6 +77,19 @@ class GameRound(Base):
     started_at: Mapped["datetime | None"] = mapped_column(DateTime, server_default=func.now())
 
 
+class GameReject(Base):
+    """被拦截的成绩提交记录：得分/时长/投放/拦截原因，供后台查看。"""
+    __tablename__ = "game_rejects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    round_id: Mapped[str] = mapped_column(String(36), default="")
+    score: Mapped[int] = mapped_column(Integer, default=0)
+    duration_sec: Mapped[int] = mapped_column(Integer, default=0)
+    drops: Mapped[int] = mapped_column(Integer, default=0)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped["DateTime | None"] = mapped_column(DateTime, server_default=func.now())
+
+
 class ActivityConfig(Base):
     """活动时间配置（后台可编辑）：活动 / 游戏 / 红包领取三组起止。
     时间字符串格式 YYYY-MM-DD HH:MM:SS，空串表示不限制。"""

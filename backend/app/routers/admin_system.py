@@ -4,13 +4,14 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import get_current_admin
-from ..models import GameScore, H5User, LoginLog, RedPacket, RedpackTier, WxApiLog
+from ..models import GameReject, GameScore, H5User, LoginLog, RedPacket, RedpackTier, WxApiLog
 
 router = APIRouter(prefix="/api/admin/system", tags=["admin-system"])
 
 # 清理顺序：先删有外键引用的业务数据，最后删用户
 _CLEAR_TABLES = (
     ("red_packets", RedPacket),
+    ("game_rejects", GameReject),
     ("game_scores", GameScore),
     ("login_logs", LoginLog),
     ("wx_api_logs", WxApiLog),

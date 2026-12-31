@@ -238,6 +238,12 @@ img{display:block;border:0;}
 .mb-left{left:1.45rem;}
 .mb-right{left:4.8rem;}
 .mb-single{left:2.5rem;width:4.39rem;}
+/* 成绩异常弹窗（长文案，单独放大底板与正文排版） */
+.modal-layer--abnormal .modal-box{height:8.1rem;}
+.modal-layer--abnormal .modal-panel{left:0.2rem;top:0;width:9rem;height:8.1rem;}
+.modal-layer--abnormal .modal-title{top:1.02rem;}
+.modal-layer--abnormal .modal-body{left:1.15rem;top:1.95rem;width:7.1rem;white-space:normal;text-align:left;font-size:0.38rem;line-height:0.6rem;font-weight:700;overflow-wrap:anywhere;word-break:break-word;transform:none;}
+.modal-layer--abnormal .modal-btn{top:6.95rem;}
 .pause-rules-hotspot{position:absolute;left:7.9rem;top:1.78rem;width:0.75rem;height:0.75rem;z-index:101;cursor:pointer;}
 .pause-home-hotspot{position:absolute;left:6.28rem;top:0.7rem;width:2.63rem;height:0.81rem;z-index:101;cursor:pointer;}
 

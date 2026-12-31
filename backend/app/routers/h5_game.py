@@ -1,4 +1,6 @@
 """游戏成绩：提交分数 + H5 排行榜。"""
+import hashlib
+import hmac
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -6,13 +8,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import GameRound, GameScore, H5User
+from ..models import GameReject, GameRound, GameScore, H5User
 from ..services import leaderboard as board
 from ..services.activity_time import game_counted, status_dict
 
 router = APIRouter(prefix="/api/h5/game", tags=["h5-game"])
+
+ROUND_TOKEN_TTL = 24 * 3600  # 对局凭证有效期（秒）
 
 
 @router.get("/status")
@@ -28,6 +33,7 @@ class RoundIn(BaseModel):
 class ScoreIn(BaseModel):
     score: int = Field(ge=0, le=100000)
     round_id: str = Field(default="", max_length=36)  # 每局唯一 ID，重试复用
+    round_token: str = Field(default="", max_length=128)  # 开局下发的对局凭证
     duration_sec: int = Field(default=0, ge=0, le=86400)   # 本局有效游戏时长（秒）
     drops: int = Field(default=0, ge=0, le=50000)          # 本局投放次数
 
@@ -39,6 +45,17 @@ MAX_POINTS_PER_DROP = 12        # 单次投放可折算的最高分（含容差�
 MAX_POINTS_PER_SEC = 25         # 整局平均每秒可得最高分（含容差）
 SCORE_SLACK = 60                # 小分容差
 ELAPSED_SLACK = 5               # 上报时长可超出服务器实际经过时间的秒数容差
+MAX_SCORE = 4000                # 单局得分上限：超过即拒收并记录
+
+
+def _round_token_sig(user_id: int, openid: str, round_id: str, ts: int) -> str:
+    msg = f"{user_id}|{openid}|{round_id}|{ts}".encode("utf-8")
+    return hmac.new(settings.JWT_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:32]
+
+
+def _issue_round_token(user: H5User, round_id: str, started_at: datetime) -> str:
+    ts = int(started_at.timestamp())
+    return f"{ts}.{_round_token_sig(user.id, user.openid or '', round_id, ts)}"
 
 
 @router.post("/start")
@@ -47,19 +64,57 @@ def start_round(
     user: H5User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """开局登记：记录该局在服务器侧的开始时间，提交成绩时用来核对上报时长是否虚报。"""
+    """开局登记：记录服务器侧开始时间，并下发绑定 openid 的一次性对局凭证。"""
+    if not (user.openid or "").strip():
+        raise HTTPException(400, "请先完成微信授权后再开始游戏")
     rec = (
         db.query(GameRound)
         .filter(GameRound.user_id == user.id, GameRound.round_id == body.round_id)
         .first()
     )
     if rec is None:
-        db.add(GameRound(user_id=user.id, round_id=body.round_id, started_at=datetime.now()))
+        rec = GameRound(user_id=user.id, round_id=body.round_id, started_at=datetime.now())
+        db.add(rec)
         try:
             db.commit()
-        except Exception:  # 并发重复登记：唯一索引冲突，忽略即可
+        except Exception:  # 并发重复登记：唯一索引冲突，回查已有记录
             db.rollback()
-    return {"ok": True}
+            rec = (
+                db.query(GameRound)
+                .filter(GameRound.user_id == user.id, GameRound.round_id == body.round_id)
+                .first()
+            )
+    if rec is None:
+        raise HTTPException(400, "开局登记失败，请重试")
+    return {"ok": True, "round_token": _issue_round_token(user, body.round_id, rec.started_at)}
+
+
+def _round_token_reason(db: Session, user: H5User, body: ScoreIn, now: datetime) -> str:
+    """校验对局凭证：必须是微信授权用户、由服务器为该局签发、未过期且对应已登记开局。"""
+    if body.score <= 0:
+        return ""
+    token = (body.round_token or "").strip()
+    if not token or "." not in token or not body.round_id:
+        return "缺少对局凭证"
+    ts_s, sig = token.split(".", 1)
+    try:
+        ts = int(ts_s)
+    except ValueError:
+        return "对局凭证无效"
+    if not (user.openid or "").strip():
+        return "对局凭证无效"
+    if not hmac.compare_digest(sig, _round_token_sig(user.id, user.openid or "", body.round_id, ts)):
+        return "对局凭证无效"
+    if now.timestamp() - ts > ROUND_TOKEN_TTL:
+        return "对局凭证已过期"
+    rnd = (
+        db.query(GameRound)
+        .filter(GameRound.user_id == user.id, GameRound.round_id == body.round_id)
+        .first()
+    )
+    if rnd is None or int(rnd.started_at.timestamp()) != ts:
+        return "对局凭证无效"
+    return ""
 
 
 def _cheat_reason(db: Session, user: H5User, body: ScoreIn, now: datetime) -> str:
@@ -67,6 +122,9 @@ def _cheat_reason(db: Session, user: H5User, body: ScoreIn, now: datetime) -> st
     score, dur, drops = body.score, body.duration_sec, body.drops
     if score <= 0:
         return ""
+    # 单局得分上限：超过 4000 分直接拒收
+    if score > MAX_SCORE:
+        return f"得分超过{MAX_SCORE}分"
     # 0) 服务器侧开局时间锚点：上报时长不能超过真实经过的时间
     if body.round_id:
         rnd = (
@@ -100,9 +158,18 @@ def submit_score(
 ):
     if status_dict(db)["game"] == "before":
         raise HTTPException(400, "游戏尚未开始")
-    # 防作弊校验：时长/投放次数/得分速率异常直接拒收，不写入成绩
-    reason = _cheat_reason(db, user, body, datetime.now())
+    # 防作弊校验：凭证/时长/投放次数/得分速率异常直接拒收，不写入成绩
+    reason = _round_token_reason(db, user, body, datetime.now()) or _cheat_reason(db, user, body, datetime.now())
     if reason:
+        # 拦截记录留档供后台查看（不进入排行榜）
+        try:
+            db.add(GameReject(
+                user_id=user.id, round_id=body.round_id, score=body.score,
+                duration_sec=body.duration_sec, drops=body.drops, reason=reason,
+            ))
+            db.commit()
+        except Exception:  # 记录失败不影响拦截结果
+            db.rollback()
         raise HTTPException(400, f"成绩异常（{reason}），本局成绩未计入排行榜")
     counted = game_counted(db)  # 按结算时间判定是否计榜
     # 同一局重复提交：只更新本条记录，不新增（B06 重试不产生重复成绩）

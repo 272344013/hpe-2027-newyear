@@ -86,7 +86,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261231b';
+  var VER = '20261231e';
   var RESUME_FROM_RULES = false;
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
@@ -277,7 +277,8 @@
     thrown: 0,
     lastDropLevel: 0,
     spawnGap: [0, 0, 0, 0, 0, 0, 0, 0, 0],
-    recentSpawns: []
+    recentSpawns: [],
+    roundToken: ''
   };
 
   /* 局面快照：内嵌模式下刷新页面后恢复到暂停层，进度不丢 */
@@ -289,7 +290,7 @@
           return { level: b.level, x: b.x, y: b.y, vx: b.vx, vy: b.vy, angle: b.angle, av: b.av, age: b.age, settled: b.settled, mul: b.mul || 1 };
         }),
         score: game.score, maxLevel: game.maxLevel, shuffleLeft: game.shuffleLeft,
-        thrown: game.thrown, roundId: game.roundId, pending: game.pending,
+        thrown: game.thrown, roundId: game.roundId, roundToken: game.roundToken || '', pending: game.pending,
         pendingX: game.pendingX, age: game.age, lastDropLevel: game.lastDropLevel,
         spawnGap: game.spawnGap, recentSpawns: game.recentSpawns
       }));
@@ -320,6 +321,7 @@
     game.shuffleLeft = typeof s.shuffleLeft === 'number' ? s.shuffleLeft : MAX_SHUFFLE;
     game.thrown = s.thrown || 0;
     game.roundId = s.roundId || '';
+    game.roundToken = s.roundToken || '';
     game.pending = s.pending || { level: randLevel(), x: WORLD.left + 120 };
     game.pendingX = s.pendingX || 470;
     game.age = s.age || 0;
@@ -364,6 +366,7 @@
     game.score = 0;
     game.maxLevel = 1;
     game.roundId = Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+    game.roundToken = '';
     registerRound(game.roundId);
     game.shuffleLeft = MAX_SHUFFLE;
     game.age = 0;
@@ -777,12 +780,22 @@
     }
   }
 
-  /* 开局登记：让服务器记录本局开始时间（结算时校验上报时长是否虚报）；失败不阻塞游戏 */
+  /* 开局登记：让服务器记录本局开始时间并下发对局凭证（提交成绩时必须带）；失败不阻塞游戏 */
   function registerRound(roundId) {
     if (!roundId || !localStorage.getItem(TOKEN_KEY)) return;
     try {
-      api('/api/h5/game/start', { method: 'POST', body: { round_id: roundId } }).catch(function () {});
+      api('/api/h5/game/start', { method: 'POST', body: { round_id: roundId } }).then(function (d) {
+        if (game.roundId === roundId) game.roundToken = (d && d.round_token) || '';
+      }).catch(function () {});
     } catch (e) { /* ignore */ }
+  }
+  /* 提交前确保拿到本局凭证（开局请求失败/旧快照时补领一次，同一 round_id 幂等） */
+  function ensureRoundToken(roundId) {
+    if (game.roundToken) return Promise.resolve(game.roundToken);
+    return api('/api/h5/game/start', { method: 'POST', body: { round_id: roundId } }).then(function (d) {
+      game.roundToken = (d && d.round_token) || '';
+      return game.roundToken;
+    });
   }
 
   /* 提交成绩：round_id 保证重试只更新同一局记录；失败进入待同步弹窗
@@ -794,8 +807,11 @@
     }
     var durationSec = Math.max(1, Math.round(game.age || 0));
     var dropCount = game.thrown || 0;
-    sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: roundId, duration_sec: durationSec, drops: dropCount }));
-    api('/api/h5/game/score', { method: 'POST', body: { score: score, round_id: roundId, duration_sec: durationSec, drops: dropCount } })
+    sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: roundId, round_token: game.roundToken || '', duration_sec: durationSec, drops: dropCount }));
+    ensureRoundToken(roundId).then(function (token) {
+      if (!token) throw new Error('缺少对局凭证');
+      return api('/api/h5/game/score', { method: 'POST', body: { score: score, round_id: roundId, round_token: token, duration_sec: durationSec, drops: dropCount } });
+    })
       .then(function (d) {
         sessionStorage.removeItem('hpe2027_pending_score');
         var counted = !!d.counted;
@@ -842,11 +858,23 @@
     submitRound(score, maxLevel, game.roundId, function (d) {
       if (loading) loading.classList.remove('show');
       finishRound(score, maxLevel, d);
-    }, function () {
+    }, function (err) {
       if (loading) loading.classList.remove('show');
+      var msg = (err && err.message) || '';
+      if (msg.indexOf('成绩异常') !== -1) {
+        /* 后端判定成绩异常：成绩不入库、不重试，弹窗告知后返回首页 */
+        sessionStorage.removeItem('hpe2027_pending_score');
+        clearSnapshot();
+        game.ended = true;
+        game.paused = true;
+        state.screen = 'B08';
+        hideModals();
+        $('#modal-abnormal').classList.add('show');
+        return;
+      }
       toast('成绩同步失败，请检查网络后重试本局');
       // 保留待同步成绩，刷新页面后由恢复逻辑重新提交
-      sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: game.roundId, duration_sec: Math.max(1, Math.round(game.age || 0)), drops: game.thrown || 0 }));
+      sessionStorage.setItem('hpe2027_pending_score', JSON.stringify({ score: score, maxLevel: maxLevel, round_id: game.roundId, round_token: game.roundToken || '', duration_sec: Math.max(1, Math.round(game.age || 0)), drops: game.thrown || 0 }));
       game.ended = false;
       game.paused = true;
     });
@@ -1309,6 +1337,7 @@
       else if (act === 'restart-confirm') { startGame(); }
       else if (act === 'home-cancel') { game.paused = false; sfx('resume'); setScreen('B02'); }
       else if (act === 'home-confirm') { game.paused = true; goHome(); }
+      else if (act === 'abnormal-ok') { goHome(); }
       else if (act === 'complete-result') {
         var r = state.result;
         if (!r) { game.paused = true; nav('result.html'); return; }
@@ -1323,6 +1352,9 @@
    * ------------------------------------------------------------------ */
   function enterPlay(params) {
     pageActive = true;
+    /* 对局凭证绑定微信 openid：未绑定时先触发一次静默授权 */
+    var wxu = (window.HPE && HPE.user && HPE.user()) || {};
+    if (!wxu.openid && window.HPE && HPE.maybeWxAuth) { try { HPE.maybeWxAuth(true); } catch (e) { /* ignore */ } }
     fitStage();
     RESUME_FROM_RULES = !!(params && String(params.resume) === '1');
     if (isDev()) {
