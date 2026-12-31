@@ -237,13 +237,13 @@ function useSelection() {
 }
 
 function BatchBar({ selected, onDelete, onClear, label }: {
-  selected: number[]; onDelete: () => void; onClear: () => void; label: string
+  selected: number[]; onDelete: () => void; onClear?: () => void; label: string
 }) {
   return (
     <div className="adm-filters">
       <span style={{ fontSize: 13, color: 'var(--adm-ink-2)' }}>已选 {selected.length} 条</span>
       <button className="adm-btn adm-btn--danger adm-btn--sm" disabled={!selected.length} onClick={onDelete}>批量删除</button>
-      <button className="adm-btn adm-btn--danger adm-btn--sm" onClick={onClear}>一键清空全部{label}</button>
+      {onClear && <button className="adm-btn adm-btn--danger adm-btn--sm" onClick={onClear}>一键清空全部{label}</button>}
     </div>
   )
 }
@@ -968,11 +968,6 @@ function ScoresPage() {
     if (await runBatch('/api/admin/scores/batch-delete', { method: 'POST', body: { ids: sel.selected } },
       `确认删除选中的 ${sel.selected.length} 条成绩？排行榜会同步更新。`)) { sel.clear(); loadList(); loadLb() }
   }
-  const clearAll = async () => {
-    if (!confirmClear('游戏成绩与排行榜')) return
-    if (await runBatch('/api/admin/scores/clear', { method: 'DELETE' }, '')) { sel.clear(); loadList(); loadLb() }
-  }
-
   const removeScore = async (r: ScoreRow) => {
     if (!confirm(`确认删除「${r.eid}」的这条成绩（得分 ${r.score}）？`)) return
     try {
@@ -1006,7 +1001,7 @@ function ScoresPage() {
           }}>导出</button>
         )}
       </div>
-      <BatchBar selected={sel.selected} onDelete={batchDelete} onClear={clearAll} label="游戏成绩" />
+      <BatchBar selected={sel.selected} onDelete={batchDelete} label="游戏成绩" />
       {tab === 'lb' && (
         <div className="adm-table-wrap">
           <table className="adm-table">

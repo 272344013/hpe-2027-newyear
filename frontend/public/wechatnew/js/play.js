@@ -19,7 +19,8 @@
   var TOKEN_SCALE = 0.64;                     // 元素整体缩放：在 0.8 基础上再缩小 20%（原始尺寸 ×0.64，碰撞半径/绘制尺寸同步缩放）
   var LARGE_SCALE = 1;                        // 6~7 级额外缩放（已并入 LEVELS，保留为 1）
   var SPAWN_R = 51;                           // 新掉落初始半径上限：所有等级初始统一缩小，顶部不越警戒线；完全落到警戒线下方后恢复原尺寸
-  var OVERFLOW_HOLD = 0.5;                    // 越线后需保持 N 秒（且所有羊都已静止）才结束
+  var DROP_COOLDOWN = 1.0;                    // 投放冷却固定 1 秒（写死，不可调）
+  var OVERFLOW_HOLD = 0.3;                    // 越线后连续保持 N 秒即结束（只看已落地的羊，不要求静止）
   var STILL_DIST = 3;                         // 位移式静止判定：相对锚点移动不超过 3px 视为没动
   var STILL_TIME = 0.15;                      // 连续 N 秒没动才算静止
   var MERGE_POINTS = [0, 0, 2, 4, 8, 16, 32, 64, 128];
@@ -86,7 +87,7 @@
     if (window.parent !== window) window.parent.postMessage({ type: type, payload: payload || {} }, H5_ORIGIN);
   }
 
-  var VER = '20261231e';
+  var VER = '20261231f';
   var RESUME_FROM_RULES = false;
   var RESULT_KEY = 'hpe2027_game_result';
   function isDev() {
@@ -278,7 +279,8 @@
     lastDropLevel: 0,
     spawnGap: [0, 0, 0, 0, 0, 0, 0, 0, 0],
     recentSpawns: [],
-    roundToken: ''
+    roundToken: '',
+    lastDrop: null          /* 上一只刚投放的元素：未落地/未碰到任何物体前禁止继续投放 */
   };
 
   /* 局面快照：内嵌模式下刷新页面后恢复到暂停层，进度不丢 */
@@ -330,6 +332,7 @@
     while (game.spawnGap.length < 9) game.spawnGap.push(0);
     game.recentSpawns = Array.isArray(s.recentSpawns) ? s.recentSpawns.slice(-2) : [];
     game.cooldown = 0; game.overflow = 0; game.ended = false; game.dragging = false;
+    game.lastDrop = null;
     game.paused = true;
     updateHud(); updateGuide();
     return true;
@@ -381,6 +384,7 @@
     game.overflow = 0;
     game.thrown = 0;
     game.dragging = false;
+    game.lastDrop = null;
     clearSnapshot();
     updateHud();
     updateGuide();
@@ -536,6 +540,9 @@
 
   function dropToken() {
     if (game.paused || game.ended || !game.loaded || game.cooldown > 0) return;
+    /* 上一只刚投出的元素还没落地、也没碰到任何元素时，不允许投下一只（连点/按住不放都会被挡） */
+    var prev = game.lastDrop;
+    if (prev && !prev.dead && !prev.landed) return;
     var level = currentPendingLevel();
     var r0 = radiusOf(level);
     var r = spawnRadiusFor(level);
@@ -546,8 +553,9 @@
     b.age = 0;
     b.fresh = true;
     game.bodies.push(b);
+    game.lastDrop = b;
     game.thrown++;
-    game.cooldown = 0.28;
+    game.cooldown = DROP_COOLDOWN;
     game.lastDropLevel = level;
     /* 高等级投放间隔：先递减已有间隔，再把刚投出的等级写入间隔 */
     for (var gi = 0; gi < game.spawnGap.length; gi++) {
@@ -745,30 +753,20 @@
     clampCorner(b);
   }
 
-  /* 结束判定：三条同时满足才结束
-     ① 新投放的羊已完整落地（不会还在空中）
-     ② 盘面上所有羊都已静止（无运动中的羊）
-     ③ 有羊越线，且该状态连续保持 0.5 秒 */
+  /* 结束判定：只看「已落地的羊有越线」，不再要求全盘静止。
+     原来要求所有羊静止才计时，玩家不停点击/投放时永远有羊在动，越线也不会结束；
+     现在只要有一只已落地（非刚投出、还在空中）的羊在警戒线上方，连续保持 0.3 秒即结束。 */
   function checkOverflow(dt) {
     if (game.paused || game.ended || SHUFFLE_SIM) return;
-    var allStill = true, over = false, t = dt || 0;
+    var over = false;
     for (var i = 0; i < game.bodies.length; i++) {
       var b = game.bodies[i];
       if (b.dead) continue;
-      /* 新投放还没落地的不算静止 */
-      if (b.fresh && !b.landed) allStill = false;
-      /* 静止判定改看位移：堆叠时的重力/碰撞抖动会让瞬时速度虚高（>120 很常见），
-         但位置几乎不动；连续 STILL_TIME 秒位置基本不变才算静止 */
-      if (b.stillX === undefined) { b.stillX = b.x; b.stillY = b.y; b.stillT = 0; }
-      if (Math.abs(b.x - b.stillX) > STILL_DIST || Math.abs(b.y - b.stillY) > STILL_DIST) {
-        b.stillX = b.x; b.stillY = b.y; b.stillT = 0;
-      } else {
-        b.stillT += t;
-      }
-      if (b.stillT < STILL_TIME) allStill = false;
+      /* 刚投出还在空中的不算（它本来就从上方向下掉） */
+      if (b.fresh && !b.landed) continue;
       if (b.y - b.r < WORLD.warning) over = true;
     }
-    if (allStill && over) {
+    if (over) {
       if (game.overflow === 0) sfx('line');
       game.overflow += dt || 0;
       if (game.overflow >= OVERFLOW_HOLD) {

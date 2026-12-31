@@ -136,17 +136,12 @@ def _cheat_reason(db: Session, user: H5User, body: ScoreIn, now: datetime) -> st
             elapsed = (now - rnd.started_at).total_seconds()
             if dur > elapsed + ELAPSED_SLACK:
                 return "对局时长异常"
-    # 1) 投放次数不能超过冷却允许的上限
-    if drops > int(dur / MIN_DROP_INTERVAL) + 3:
-        return "投放次数异常"
     # 2) 分数与投放次数不匹配（每次投放最多约 10.5 分）
     if drops > 0 and score > drops * MAX_POINTS_PER_DROP + SCORE_SLACK:
         return "得分与投放次数不匹配"
     if drops == 0 and score > SCORE_SLACK:
         return "得分与投放次数不匹配"
-    # 3) 分数与对局时长不匹配（整局平均每秒最多约 25 分）
-    if score > dur * MAX_POINTS_PER_SEC + SCORE_SLACK:
-        return "得分与对局时长不匹配"
+    # 注：投放次数上限、得分与时长/速率相关判断已按需求去掉
     return ""
 
 
