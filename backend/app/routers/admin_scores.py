@@ -12,6 +12,34 @@ router = APIRouter(prefix="/api/admin/scores", tags=["admin-scores"])
 
 AWARD_QUOTA = 30  # 实物奖名额（当前口径 30 名，需求文档标注待定）
 
+# ---- 作弊嫌疑判定（与 h5_game 提交拦截同口径；旧记录无时长/投放数据时用分数兜底）----
+# 实测：满速连点器约 31 分/秒（0.28s 冷却 3.57 次/秒 × 每次约 9~10 分），正常手玩 < 20 分/秒。
+SUSPECT_RATE_PER_SEC = 25     # 分/秒：达到即脚本级
+SUSPECT_PER_DROP = 12         # 分/次投放
+SUSPECT_DROP_INTERVAL = 0.28  # 投放冷却（秒）
+SUSPECT_SCORE_SLACK = 60
+SUSPECT_LEGACY_SCORE = 10000  # 旧记录（无时长/投放数据）：单局 ≥1 万分列可疑（正式样本中位 2463、95% ≤ 6333）
+
+
+def _suspect(score, dur, drops) -> str:
+    """返回作弊嫌疑原因；空串表示正常。"""
+    score, dur, drops = int(score or 0), int(dur or 0), int(drops or 0)
+    if score <= 0:
+        return ""
+    if dur > 0:
+        if score > dur * SUSPECT_RATE_PER_SEC + SUSPECT_SCORE_SLACK:
+            return f"得分速率异常（超过{SUSPECT_RATE_PER_SEC}分/秒）"
+        if drops > 0 and score > drops * SUSPECT_PER_DROP + SUSPECT_SCORE_SLACK:
+            return "投放次数与得分不匹配"
+        if drops == 0 and score > SUSPECT_SCORE_SLACK:
+            return "无投放记录却有得分"
+        if drops > int(dur / SUSPECT_DROP_INTERVAL) + 3:
+            return "投放次数异常（超过冷却上限）"
+        return ""
+    if score >= SUSPECT_LEGACY_SCORE:
+        return f"高分且无时长数据（≥{SUSPECT_LEGACY_SCORE}分）"
+    return ""
+
 
 def _rank_subqueries(db, valid):
     """有效积分的最佳分 + 首次达分时间（同分排序用）。"""
@@ -42,6 +70,17 @@ def _best_duration_subquery(db, valid, best):
     )
 
 
+def _best_drops_subquery(db, valid, best):
+    """个人最高分那局的投放次数；同分多局取最多一局。"""
+    return (
+        db.query(GameScore.user_id, func.max(GameScore.drops).label("drops"))
+        .join(best, (GameScore.user_id == best.c.user_id) & (GameScore.score == best.c.best))
+        .filter(valid)
+        .group_by(GameScore.user_id)
+        .subquery()
+    )
+
+
 @router.get("/leaderboard")
 def leaderboard(
     limit: int = Query(20, le=100),
@@ -52,11 +91,13 @@ def leaderboard(
     valid = (GameScore.counted.is_(True)) & (GameScore.score > 0)
     best, reach = _rank_subqueries(db, valid)
     dur = _best_duration_subquery(db, valid, best)
+    drops = _best_drops_subquery(db, valid, best)
     rows = (
-        db.query(H5User, best.c.best, reach.c.reached_at, dur.c.dur)
+        db.query(H5User, best.c.best, reach.c.reached_at, dur.c.dur, drops.c.drops)
         .join(best, best.c.user_id == H5User.id)
         .outerjoin(reach, reach.c.user_id == H5User.id)
         .outerjoin(dur, dur.c.user_id == H5User.id)
+        .outerjoin(drops, drops.c.user_id == H5User.id)
         .order_by(best.c.best.desc(), reach.c.reached_at.asc(), H5User.id.asc())
         .all()  # 放开条数
     )
@@ -65,8 +106,9 @@ def leaderboard(
             {"rank": i + 1, "user_id": u.id, "eid": u.eid, "email": u.email,
              "roster_name": u.roster_name or "", "roster_region": u.roster_region or "",
              "name": u.roster_name or u.name, "best": int(b),
-             "duration_sec": int(d or 0)}
-            for i, (u, b, _reached, d) in enumerate(rows)
+             "duration_sec": int(d or 0), "drops": int(dr or 0),
+             "suspect": _suspect(b, d, dr)}
+            for i, (u, b, _reached, d, dr) in enumerate(rows)
         ]
     }
 
@@ -101,6 +143,7 @@ def list_scores(
                 "score": s.score,
                 "duration_sec": int(s.duration_sec or 0),
                 "drops": int(s.drops or 0),
+                "suspect": _suspect(s.score, s.duration_sec, s.drops),
                 "created_at": s.created_at.strftime("%Y-%m-%d %H:%M:%S") if s.created_at else "",
             }
             for s, u in rows

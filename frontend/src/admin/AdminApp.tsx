@@ -34,7 +34,7 @@ type StatsOverview = {
 
 type ScoreRow = {
   id: number; eid: string; email: string; roster_name: string; roster_region: string
-  nickname: string; name: string; score: number; duration_sec?: number; drops?: number; created_at: string
+  nickname: string; name: string; score: number; duration_sec?: number; drops?: number; suspect?: string; created_at: string
 }
 
 type RedpackRow = {
@@ -45,7 +45,7 @@ type RedpackRow = {
   unbound: boolean; created_at: string
 }
 
-type LbRow = { rank: number; user_id: number; eid: string; email: string; roster_name: string; roster_region: string; name: string; best: number; duration_sec?: number }
+type LbRow = { rank: number; user_id: number; eid: string; email: string; roster_name: string; roster_region: string; name: string; best: number; duration_sec?: number; drops?: number; suspect?: string }
 
 /* 对局时长展示：秒 → 「X分Y秒」；0/空显示 — */
 function fmtDur(sec?: number): string {
@@ -54,6 +54,13 @@ function fmtDur(sec?: number): string {
   const m = Math.floor(n / 60)
   const r = n % 60
   return m ? `${m}分${r}秒` : `${r}秒`
+}
+
+/* 作弊嫌疑列：有嫌疑显示红色标签（悬浮看原因），否则 — */
+function SuspectCell({ reason }: { reason?: string }) {
+  return reason
+    ? <span className="adm-badge adm-badge--err" title={reason}>有作弊嫌疑</span>
+    : <>—</>
 }
 
 type LoginLogRow = {
@@ -759,17 +766,17 @@ function LeaderboardBlock() {
       {loading && !err ? <p className="adm-table__placeholder">加载中…</p> : (
         <div className="adm-table-wrap">
           <table className="adm-table">
-            <thead><tr><th>名次</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>最高分</th><th>时长</th></tr></thead>
+            <thead><tr><th>名次</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>最高分</th><th>时长</th><th>作弊嫌疑</th></tr></thead>
             <tbody>
               {lb.map((r) => (
                 <tr key={r.rank}>
                   <td>{r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td>
                   <td className="adm-mono">{r.eid}</td>
                   <td>{r.email}</td>
-                  <td>{r.roster_name || r.name}</td><td>{r.roster_region || '—'}</td><td className="adm-score-cell">{r.best}</td><td>{fmtDur(r.duration_sec)}</td>
+                  <td>{r.roster_name || r.name}</td><td>{r.roster_region || '—'}</td><td className="adm-score-cell">{r.best}</td><td>{fmtDur(r.duration_sec)}</td><td><SuspectCell reason={r.suspect} /></td>
                 </tr>
               ))}
-              {!lb.length && <tr><td colSpan={7} className="adm-table__placeholder">暂无成绩</td></tr>}
+              {!lb.length && <tr><td colSpan={8} className="adm-table__placeholder">暂无成绩</td></tr>}
             </tbody>
           </table>
         </div>
@@ -972,17 +979,17 @@ function ScoresPage() {
       {tab === 'lb' && (
         <div className="adm-table-wrap">
           <table className="adm-table">
-            <thead><tr><th>名次</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>最高分</th><th>时长</th></tr></thead>
+            <thead><tr><th>名次</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>最高分</th><th>时长</th><th>作弊嫌疑</th></tr></thead>
             <tbody>
               {lb.map((r) => (
                 <tr key={r.rank}>
                   <td>{r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td>
                   <td className="adm-mono">{r.eid}</td>
                   <td>{r.email}</td>
-                  <td>{r.roster_name || r.name}</td><td>{r.roster_region || '—'}</td><td className="adm-score-cell">{r.best}</td><td>{fmtDur(r.duration_sec)}</td>
+                  <td>{r.roster_name || r.name}</td><td>{r.roster_region || '—'}</td><td className="adm-score-cell">{r.best}</td><td>{fmtDur(r.duration_sec)}</td><td><SuspectCell reason={r.suspect} /></td>
                 </tr>
               ))}
-              {!lb.length && <tr><td colSpan={7} className="adm-table__placeholder">暂无成绩</td></tr>}
+              {!lb.length && <tr><td colSpan={8} className="adm-table__placeholder">暂无成绩</td></tr>}
             </tbody>
           </table>
         </div>
@@ -996,7 +1003,7 @@ function ScoresPage() {
                   <th style={{ width: 34 }}><input type="checkbox" aria-label="全选本页"
                     checked={list.length > 0 && sel.selected.length === list.length}
                     onChange={(e) => sel.togglePage(list.map((r) => r.id), e.target.checked)} /></th>
-                  <th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>得分</th><th>时长</th><th>时间</th><th>操作</th>
+                  <th>ID</th><th>EID</th><th>邮箱</th><th>名单姓名</th><th>所属地区</th><th>昵称</th><th>收件人</th><th>得分</th><th>时长</th><th>作弊嫌疑</th><th>时间</th><th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -1007,11 +1014,11 @@ function ScoresPage() {
                     <td>{r.id}</td><td className="adm-mono">{r.eid}</td><td>{r.email}</td>
                     <td>{r.roster_name || '—'}</td><td>{r.roster_region || '—'}</td>
                     <td>{r.nickname || '—'}</td><td>{r.name || '—'}</td>
-                    <td className="adm-score-cell">{r.score}</td><td>{fmtDur(r.duration_sec)}</td><td>{r.created_at}</td>
+                    <td className="adm-score-cell">{r.score}</td><td>{fmtDur(r.duration_sec)}</td><td><SuspectCell reason={r.suspect} /></td><td>{r.created_at}</td>
                     <td><button className="adm-link adm-link--danger" onClick={() => removeScore(r)}>删除</button></td>
                   </tr>
                 ))}
-                {!list.length && <tr><td colSpan={12} className="adm-table__placeholder">暂无成绩</td></tr>}
+                {!list.length && <tr><td colSpan={13} className="adm-table__placeholder">暂无成绩</td></tr>}
               </tbody>
             </table>
           </div>
